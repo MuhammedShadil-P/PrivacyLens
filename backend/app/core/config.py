@@ -1,0 +1,58 @@
+"""Application settings loaded from environment variables."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import List
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Strongly typed configuration for the PrivacyLens backend."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    app_name: str = "PrivacyLens"
+    app_version: str = "0.1.0"
+    app_phase: str = "phase-1"
+    environment: str = "development"
+    log_level: str = "INFO"
+    demo_mode_enabled: bool = True
+
+    database_url: str = Field(
+        default="postgresql+psycopg://privacylens:change-me-local-dev-only@localhost:5432/privacylens"
+    )
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    max_upload_size_mb: int = Field(default=100, ge=1, le=500)
+    upload_dir: str = "./uploads"
+
+    @property
+    def cors_origin_list(self) -> List[str]:
+        # Never allow wildcard '*' when allow_credentials=True
+        origins = [
+            origin.strip()
+            for origin in self.cors_origins.split(",")
+            if origin.strip() and origin.strip() != "*"
+        ]
+        return origins or ["http://localhost:5173"]
+
+    @property
+    def max_upload_size_bytes(self) -> int:
+        return self.max_upload_size_mb * 1024 * 1024
+
+    @property
+    def upload_path(self) -> Path:
+        return Path(self.upload_dir).resolve()
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return cached application settings instance."""
+    return Settings()

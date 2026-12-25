@@ -1,0 +1,65 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 240 20% 99%;
+    --foreground: 240 16% 10%;
+    --surface: 0 0% 100%;
+    --surface-muted: 240 20% 96%;
+    --surface-elevated: 0 0% 100%;
+    --border: 240 14% 90%;
+    --muted: 240 16% 95%;
+    --muted-foreground: 240 8% 44%;
+    --accent: 256 96% 65%;
+    --accent-foreground: 0 0% 100%;
+    --accent-soft: 256 100% 96%;
+    --accent-lavender: 258 90% 78%;
+  }
+
+  .dark {
+    --background: 240 14% 6%;
+    --foreground: 240 12% 95%;
+    --surface: 240 14% 9%;
+    --surface-muted: 240 12% 13%;
+    --surface-elevated: 240 12% 12%;
+    --border: 240 10% 19%;
+    --muted: 240 12% 14%;
+    --muted-foreground: 240 8% 65%;
+    --accent: 256 95% 70%;
+    --accent-foreground: 240 20% 9%;
+    --accent-soft: 256 42% 18%;
+    --accent-lavender: 258 80% 78%;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  body {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+  }
+}
+
+@layer utilities {
+  .bg-lavender-radial {
+    background-image:
+      radial-gradient(60% 50% at 50% 0%, rgba(167, 139, 250, 0.2), transparent 70%),
+      radial-gradient(40% 40% at 80% 15%, rgba(124, 92, 252, 0.12), transparent 70%);
+  }
+
+  .dark .bg-lavender-radial {
+    background-image:
+      radial-gradient(60% 50% at 50% 0%, rgba(139, 92, 246, 0.2), transparent 72%),
+      radial-gradient(40% 40% at 80% 15%, rgba(167, 139, 250, 0.08), transparent 70%);
+  }
+
+  .glass-surface {
+    background-color: hsl(var(--surface) / 0.8);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+}
