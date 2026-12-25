@@ -9,6 +9,7 @@ from fastapi import UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
+from app.analyzer import ANALYZER_ENGINE_VERSION
 from app.core.config import Settings
 from app.core.security import (
     FileValidationError,
@@ -26,10 +27,10 @@ logger = logging.getLogger("privacylens.uploads")
 
 CHUNK_SIZE = 1024 * 1024  # 1 MiB streaming chunks
 PHASE1_INTAKE_NOTE = (
-    "File passed Phase 1 static intake checks (extension, size, ZIP header & central directory "
-    "safety) and was stored without execution. This does NOT verify it is a valid or safe APK — "
-    "static APK analysis is scheduled for Phase 2."
+    "File passed intake checks (extension, size, ZIP header & central directory safety) "
+    "and was queued for isolated static APK analysis without execution."
 )
+QUEUED_STEP_NOTE = "Queued for isolated static analyzer worker"
 
 
 async def handle_apk_upload(
@@ -96,19 +97,26 @@ async def handle_apk_upload(
         # Static metadata-only ZIP inspection (never extracts or executes members)
         zip_meta = inspect_zip_archive_safety(tmp_path)
 
-        # Atomically move validated file into UUID storage path and strip execute bits
+        # Atomically move validated file into UUID storage path, readable by worker GID only (no exec)
         os.replace(tmp_path, final_path)
         moved_to_final = True
         try:
-            os.chmod(final_path, 0o600)
+            if hasattr(os, "chown"):
+                os.chown(final_path, -1, settings.analyzer_worker_gid)
+                os.chmod(final_path, 0o640)
+            else:
+                os.chmod(final_path, 0o644)
         except OSError:
-            pass
+            try:
+                os.chmod(final_path, 0o644)
+            except OSError:
+                pass
 
         sha256_hex = hasher.hexdigest()
         validation_notes = (
             f"Extension (.apk), size limit, ZIP header, and metadata-only archive checks passed "
             f"({zip_meta.entry_count} entries, {zip_meta.total_uncompressed_bytes} bytes uncompressed). "
-            "Does not prove APK validity or safety; manifest verification is Phase 2."
+            "Queued for Androguard static APK parsing in isolated worker."
         )
         if zip_meta.has_encrypted_entries:
             validation_notes += " Warning: archive declares encrypted entries."
@@ -127,11 +135,14 @@ async def handle_apk_upload(
         db.add(apk_record)
         db.flush()
 
+        initial_status = "queued" if settings.auto_analyze_on_upload else "awaiting_start"
         job = AnalysisJob(
             apk_file_id=apk_record.id,
-            status="queued_phase1",
+            status=initial_status,
+            progress_pct=0,
+            current_step=QUEUED_STEP_NOTE if settings.auto_analyze_on_upload else "Awaiting manual analysis start",
             status_message=PHASE1_INTAKE_NOTE,
-            engine_version="phase1-intake",
+            engine_version=ANALYZER_ENGINE_VERSION,
             is_demo=False,
         )
         db.add(job)

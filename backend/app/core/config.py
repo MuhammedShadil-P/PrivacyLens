@@ -19,11 +19,13 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "PrivacyLens"
-    app_version: str = "0.1.0"
-    app_phase: str = "phase-1"
+    app_version: str = "0.2.0"
+    app_phase: str = "phase-2"
     environment: str = "development"
     log_level: str = "INFO"
     demo_mode_enabled: bool = True
+    auto_analyze_on_upload: bool = True
+    analyzer_worker_gid: int = 10001
 
     database_url: str = Field(
         default="postgresql+psycopg://privacylens:change-me-local-dev-only@localhost:5432/privacylens"

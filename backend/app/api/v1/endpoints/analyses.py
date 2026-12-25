@@ -1,11 +1,26 @@
-"""Analyses and sample demonstration reports endpoints."""
+"""Analyses endpoints: start jobs, poll status, retrieve results, permissions, and metadata."""
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
-from app.schemas.analysis import AnalysisDetailResponse, AnalysisListResponse
-from app.services.analysis_service import get_analysis_detail, list_analyses
+from app.schemas.analysis import (
+    AnalysisDetailResponse,
+    AnalysisListResponse,
+    AnalysisMetadataResponse,
+    AnalysisPermissionsResponse,
+    AnalysisStatusResponse,
+    StartAnalysisRequest,
+)
+from app.services.analysis_service import (
+    enqueue_analysis_job,
+    get_analysis_detail,
+    get_analysis_metadata,
+    get_analysis_permissions,
+    get_analysis_status,
+    list_analyses,
+    retry_analysis_job,
+)
 
 router = APIRouter(prefix="/analyses", tags=["analyses"])
 
@@ -18,6 +33,49 @@ def get_analyses(
     db: Session = Depends(get_db),
 ) -> AnalysisListResponse:
     return list_analyses(db=db, include_demo=include_demo, limit=limit, offset=offset)
+
+
+@router.post("", response_model=AnalysisStatusResponse, status_code=status.HTTP_202_ACCEPTED)
+def start_analysis(
+    payload: StartAnalysisRequest,
+    db: Session = Depends(get_db),
+) -> AnalysisStatusResponse:
+    return enqueue_analysis_job(db=db, apk_file_id=payload.apk_file_id)
+
+
+@router.get("/{analysis_id}/status", response_model=AnalysisStatusResponse)
+def read_analysis_status(analysis_id: str, db: Session = Depends(get_db)) -> AnalysisStatusResponse:
+    status_info = get_analysis_status(db=db, analysis_id=analysis_id)
+    if not status_info:
+        raise HTTPException(status_code=404, detail="Analysis record not found.")
+    return status_info
+
+
+@router.post("/{analysis_id}/retry", response_model=AnalysisStatusResponse, status_code=status.HTTP_202_ACCEPTED)
+def post_retry_analysis(analysis_id: str, db: Session = Depends(get_db)) -> AnalysisStatusResponse:
+    return retry_analysis_job(db=db, analysis_id=analysis_id)
+
+
+@router.get("/{analysis_id}/permissions", response_model=AnalysisPermissionsResponse)
+def read_analysis_permissions(
+    analysis_id: str,
+    db: Session = Depends(get_db),
+) -> AnalysisPermissionsResponse:
+    result = get_analysis_permissions(db=db, analysis_id=analysis_id)
+    if not result:
+        raise HTTPException(status_code=404, detail="Analysis record not found.")
+    return result
+
+
+@router.get("/{analysis_id}/metadata", response_model=AnalysisMetadataResponse)
+def read_analysis_metadata(
+    analysis_id: str,
+    db: Session = Depends(get_db),
+) -> AnalysisMetadataResponse:
+    result = get_analysis_metadata(db=db, analysis_id=analysis_id)
+    if not result:
+        raise HTTPException(status_code=404, detail="Analysis record not found.")
+    return result
 
 
 @router.get("/{analysis_id}", response_model=AnalysisDetailResponse)

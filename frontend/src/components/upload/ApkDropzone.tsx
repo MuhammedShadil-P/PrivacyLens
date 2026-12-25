@@ -178,7 +178,7 @@ export function ApkDropzone({
         <span>
           Security guardrails active: extension check, max size limit, ZIP header &amp; central
           directory safety checks (anti-traversal &amp; anti-ZIP-bomb), filename sanitization, and
-          SHA-256 hashing. Does not prove APK validity or safety until Phase 2.
+          SHA-256 hashing. Analysis runs in an isolated non-root worker without executing APKs.
         </span>
       </div>
     </div>

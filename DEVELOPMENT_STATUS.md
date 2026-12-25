@@ -1,47 +1,87 @@
 # PrivacyLens — Development Status
 
-**Current Phase:** Phase 1 — Foundation (**Audited, Defects Fixed & Verified**)  
-**Last Updated:** 2026-12-25  
-**Git Remote:** `https://github.com/MuhammedShadil-P/PrivacyLens.git` (branch `main`, preserved; **NOT pushed yet**)  
+**Current Phase:** Phase 2 — Real Android APK Static Analyzer (**Completed & Verified**)  
+**Last Updated:** 2026-12-26  
+**Git Remote:** `https://github.com/MuhammedShadil-P/PrivacyLens.git` (branch `main`; Phase 1 checkpoint `2412057` pushed; **Phase 2 changes NOT pushed yet**)  
 **Deployment Status:** Not deployed (Render/Vercel deferred until approved)
 
 ---
 
-## Independent Phase 1 Audit Summary (Quality Gate)
+## Phase 2 Implemented Features
+- **Modular Static Analyzer (`backend/app/analyzer/`):**
+  - `models.py` — Pure dataclass structures (no SQLAlchemy dependency).
+  - `fingerprint.py` — Streaming SHA-256 hash and exact file size calculation.
+  - `validator.py` — File bounds, symlink rejection, ZIP header, Zip-Slip, entry count, uncompressed cap, ZIP-bomb ratio, manifest size/presence check.
+  - `manifest_parser.py` — Binary Android XML (`AXML`) parsing via **Androguard 4.1.4** + plain XML fallback; extracts package/version/SDKs/compileSdk/platformBuild/application flags/metadata.
+  - `metadata_extractor.py` — Field-level provenance (`source`, `status`: `extracted`/`unavailable`, never fabricates missing defaults).
+  - `permission_extractor.py` — Exact declared permission strings (`uses-permission`, `uses-permission-sdk-23`), deduplicated with occurrence counts. No Phase 3 purpose/risk classification.
+  - `component_extractor.py` — Activities, services, broadcast receivers, content providers, determinable `exported` state (`true`/`false`/`unknown`), required permission, intent filters.
+  - `certificate_extractor.py` — Signing schemes (`v1`/`v2`/`v3`/`v3.1`) and X.509 metadata (`subject`, `issuer`, `serial`, validity dates, SHA-256/SHA-1 fingerprints, algorithm) via `asn1crypto 1.5.1`; distinguishes `extracted`/`malformed`/`unavailable`.
+  - `orchestrator.py` — Coordinates all modules, computes section extraction statuses, attaches honest limitations.
+  - `runner.py` — Subprocess entrypoint with POSIX `resource.setrlimit` caps (memory, CPU, output size).
+  - `worker.py` — Isolated PostgreSQL queue worker (`SELECT ... FOR UPDATE SKIP LOCKED`), stripped subprocess env (no `DATABASE_URL`/secrets), hard timeout, atomic DB persistence.
+- **Dedicated Isolated Docker Worker (`analyzer-worker`):**
+  - `backend/Dockerfile.worker` runs as non-root `10001:10001` (`worker`).
+  - `read_only: true`, `tmpfs: /tmp (64m,noexec,nosuid,nodev)`, `cap_drop: [ALL]`, `no-new-privileges:true`, `cpus: 1.0`, `mem_limit: 512m`, `pids_limit: 128`.
+  - `/app/uploads` mounted read-only (`:ro`); `privacylens-analysis-net` configured `internal: true` (no internet egress).
+- **Non-Destructive Database Migration (`0002_phase2_static_analyzer`):**
+  - Extended `analysis_jobs`, `analysis_results`, `declared_permissions` (honest nullable Phase 3 fields).
+  - Added `apk_components` and `apk_certificates`.
+  - Preserved all 13 Phase 1 tables and all 4 `DEMO` fixtures (`created_demo_apps: 0`).
+  - Verified Alembic `compare_metadata` drift check: **`DIFF_COUNT: 0`**.
+- **API Endpoints Added (under `/api/v1`):**
+  - `POST /api/v1/analyses` (`202 Accepted` — enqueue existing upload)
+  - `GET /api/v1/analyses/{id}/status` (live progress & safe errors)
+  - `POST /api/v1/analyses/{id}/retry` (`202 Accepted` — re-queue analysis)
+  - `GET /api/v1/analyses/{id}/permissions` (declared permissions + declared ≠ runtime note)
+  - `GET /api/v1/analyses/{id}/metadata` (metadata with provenance, SHA-256, signing summary)
+  - Updated `GET /api/v1/health` (`phase: "phase-2"`, `analysis_engine_available: true`), `POST /api/v1/uploads` (auto-queues to `queued`), and `GET /api/v1/settings` (`active_phase_2`).
+- **Frontend Integration:**
+  - `UploadPage.tsx` — Live polling status (`queued`/`processing`/`completed`/`partial`/`failed`), progress bar, retry action, direct report link, upload history with real statuses.
+  - `SampleReportsPage.tsx` — Clearly separates **Real Static APK Analyses** (`is_demo=false`) from **Sample Demonstration Reports (DEMO)**.
+  - `ReportDetailPage.tsx` — Full real static report view: extraction status pills, evidence-backed metadata table, SHA-256 & archive facts, declared permissions, filterable components (All/Activity/Service/Receiver/Provider), signing schemes & certificates, limitations, and re-run button.
 
+## Verification Results (Executed 2026-12-26)
+| Check | Status | Result |
+|---|---|---|
+| Backend `pytest` (`backend\.venv\Scripts\python.exe -m pytest`) | **PASS** | **27/27 passed** (`6.52s`, 1 Starlette/AnyIO deprecation warning) |
+| Frontend `npm.cmd run typecheck` | **PASS** | **0 errors** |
+| Frontend `npm.cmd test` (Vitest) | **PASS** | **3/3 files, 7/7 passed** |
+| Frontend `npm.cmd run build` | **PASS** | Clean code-split build (`index` `46.48 kB` / `15.05 kB` gzip, zero warnings) |
+| Alembic migration `0002` & schema drift | **PASS** | `0002_phase2_static_analyzer (head)`, **`DIFF_COUNT: 0`** |
+| Worker isolation inspection (`docker inspect`) | **PASS** | `uid=10001`, `ReadonlyRootfs=true`, `CapDrop=[ALL]`, `MemLimit=512m`, `PidsLimit=128`, `no-new-privileges:true`, `/app/uploads:RW=false`, `AnalysisNetInternal=true` |
+| Live E2E upload → worker → DB → API | **PASS** | Synthetic APK `3b56127d-ee52-4207-aa9b-ac92c5f0a569` went `queued` → `processing` → `completed` (`8877 ms`), `is_demo=False`, `risk_assessment=None`, all fields extracted accurately |
+| Docker services status & RAM | **PASS** | `postgres` (healthy), `backend` (healthy), `frontend` (healthy), `analyzer-worker` (up, `51.25 MiB / 512 MiB`); total `~292 MiB` |
+
+## Defects Caught & Fixed During Phase 2 Build
+1. **Windows `os.chown` compatibility** (`backend/app/services/upload_service.py`) — Guarded with `hasattr(os, "chown")` so tests pass on both Windows host and Linux Docker.
+2. **PostgreSQL `FOR UPDATE` + `LEFT OUTER JOIN` crash** (`backend/app/analyzer/worker.py`) — Removed `joinedload()` from `_claim_next_job` and loaded `APKFile` separately with `db.get()`.
+3. **Vitest duplicate matcher** (`frontend/src/test/ReportDetailPage.test.tsx`) — Updated assertion for self-signed cert Subject + Issuer to `getAllByText(...).toHaveLength(2)`.
+
+## Known Limitations
+- **Phase 2 strictly excludes:** Permission purpose intelligence & risk scoring (Phase 3), DEX bytecode inspection & SDK detection & clone detection (Phase 4), version comparison timeline & PDF reports (Phase 5), authentication/authorization expansion (Phase 6), and AI assistant.
+- **No multi-tenant auth yet:** Single-user local workspace; ownership checks are deferred to Phase 6.
+- **Container sandbox caveat:** Docker shares the host Linux kernel (WSL2 on Windows); for public internet-facing deployments, add microVM sandboxing (e.g., gVisor/Kata/Firecracker) and upload rate limiting.
+- **Unsupported binary formats:** Split APKs/App Bundles (`.aab`/`.apks`), full `resources.arsc` localization resolution.
+- **Cosmetic warnings:** Starlette/AnyIO deprecation warning in pytest; React Router v7 future flag warnings in Vitest; transitive `npm` audit advisories and `recharts@2.x` deprecation remain from Phase 1.
+- **Dev container root user (`backend` & `frontend`):** Retained for Windows bind-mount ergonomics; `analyzer-worker` runs non-root (`10001:10001`).
+
+## Independent Phase 2 Audit Summary (2026-12-26)
 | Area | Status | Evidence Summary |
 |---|---|---|
-| Git hygiene & secret scan | **PASS** | `.env`, `backend/.env`, `frontend/.env`, `*.apk`, `backend/uploads/*`, `.venv/`, `node_modules/`, `dist/` all gitignored; `0` hardcoded secrets across `107` trackable files; remote `origin` intact. |
-| Frontend pages, routing, themes & lazy splitting | **PASS** | Landing, Dashboard, Upload, Search, Play URL Inspector, Sample Reports, Report Detail, and Light/Dark/System themes verified; `React.lazy()` + `manualChunks` reduced entry chunk from `875.82 kB` → `45.68 kB` (`14.83 kB` gzip) with zero chunk warnings. |
-| Backend API, validation, CORS & headers | **PASS** | All endpoints return proper status codes (`200`/`201`/`400`/`404`/`413`/`422`); `/docs` & `/openapi.json` live; CORS rejects unknown origins (`400`) and strips `*`; `X-Request-ID`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` active; LIKE wildcard `%` escaped (`?q=%` → `0`). |
-| APK upload security (static intake only) | **PASS (with Phase 2 caveat)** | Enforces `.apk` extension, empty rejection, `MAX_UPLOAD_SIZE_MB` limit, early `Content-Length` guard (`413`), partial-chunk-safe ZIP magic header, **metadata-only ZIP central directory inspection** (rejects corrupt archives, empty ZIPs, Zip-Slip `../`/`\`/absolute/drive paths, excessive entry counts `>50k`, uncompressed `>2 GiB`, ZIP-bomb ratio `>100:1`), temp-file atomic `os.replace`, DB-rollback cleanup, UUID filename, `0600` file mode, `/app/uploads` `0700`, streaming SHA-256. Never executes APKs. |
-| Database schema & persistence | **PASS** | `14` tables (`alembic_version` + `13` foundation tables), `13` foreign keys, Alembic `compare_metadata` drift check **`DIFF_COUNT: 0`**, all seeded rows marked `is_demo = true`; `theme_mode` persistence verified across full `postgres` + `backend` restart (`18s` recovery). |
-| Docker runtime & resources | **WARNING** | `postgres` and `backend` are **Up (healthy)**; `frontend` (`VITE v6.4.6`) is serving updated `ApkDropzone.tsx` and proxying `/api/v1/health` (`status: ok`, `db: connected`) cleanly, though the running container hit its old `5s` healthcheck timeout after restart (`docker-compose.yml` tuned to `timeout: 10s`, `interval: 20s`, `start_period: 60s`, `--spider`). Zero secrets embedded in images; stack RAM `~274 MiB / 2.79 GiB` (`9.6%`); backend idle CPU cut from `50.71%` → `10.63%` via `--reload-dir app`; startup race fixed with PostgreSQL retry loop in `entrypoint.sh`. **Warning:** dev `backend` and `frontend` containers run as `uid=0(root)` (standard dev bind-mount trade-off; must use non-root `USER` + read-only FS in production/Phase 2 workers). |
-| Automated tests & builds | **PASS** | Backend pytest: **18/18 passed** (`25.69s`); Frontend Vitest: **6/6 passed**; `tsc -b --noEmit`: `0` errors; `vite build`: clean code-split output. |
-| npm dependencies & audit | **WARNING** | `npm.cmd install` previously reported `11` transitive vulnerability advisories and deprecation notices (`recharts@2.x`, `whatwg-encoding`); review before production deployment. |
-| Phase 2 features | **NOT VERIFIED / OUT OF SCOPE** | Real APK manifest parsing, DEX inspection, risk scoring, SDK detection, clone indicators, AI explanations, PDF export, and user auth are intentionally unimplemented. |
+| Binary AXML & Androguard 4.1.4 API | **PASS** | All `17/17` APK methods + `AXMLPrinter.get_xml_obj` + `lxml 6.2.1` verified; new `test_binary_axml_manifest_parsing` builds & parses real binary Android XML (`RES_STRING_POOL_TYPE` + namespace/element chunks) end-to-end. |
+| Real X.509 certificate extraction | **PASS** | Verified with a generated 2048-bit self-signed X.509 DER cert (`subject`, `issuer`, `serial`, `sha256_rsa`, 64-char SHA-256, 40-char SHA-1) plus malformed/unsigned tests. |
+| Independent SHA-256 check | **PASS** | PostgreSQL `sha256_hash` matched `sha256sum /app/uploads/b6ac8aed4ce948b387d2b8430327370c.apk` bit-for-bit (`dc125d64ad3a41b176b7cd71463429702bc55d17849ea3df97ea11007fcc2883`). |
+| Live worker isolation probes | **PASS** | Executed inside `privacylens-analyzer-worker`: `UID/GID 10001`, `EROFS` on `/app` & `/app/uploads`, `ENETUNREACH` outbound internet, `backend` unreachable, `/tmp` writable & cleaned up, stripped subprocess env (0 DB/secret keys), `ReadonlyRootfs=true`, `CapDrop=[ALL]`, `MemLimit=512 MiB`, `PidsLimit=128`, `no-new-privileges:true`, `AnalysisNetInternal=true`. |
+| Failure, crash, retry & DB integrity | **PASS** | Fixed `worker.py` so failed analyses do **not** create misleading `Report` rows, wrapped `persist_analysis_payload` with rollback + `persistence_failed` fallback so jobs cannot stick in `processing`, and removed unused `joinedload` import. Rebuilt `analyzer-worker`. |
+| DEMO vs Real data separation | **PASS** | SQL confirmed `is_demo = f` (`1` job, `1` result, **`0` risk rows**, `sensitive_permissions = NULL`) vs `is_demo = t` (`4` jobs, `4` results, `4` demo risk rows). |
+| Regression tests & builds | **PASS** | Backend pytest: **33/33 passed** (`12.91s`); Frontend `tsc -b --noEmit`: `0` errors; Vitest: **7/7 passed**; `vite build`: clean code-split output (`46.48 kB` entry). |
+| Docker isolation caveat | **WARNING** | Docker shares the host Linux kernel (WSL2 on Windows) and is not a complete hostile-binary sandbox by itself; add microVM isolation (gVisor/Kata/Firecracker) + upload rate limiting before public internet deployment. |
 
-## Defects Discovered & Fixed During Audit
-1. **ZIP magic-byte-only validation** (`backend/app/core/security.py`, `backend/app/services/upload_service.py`) — Added metadata-only `inspect_zip_archive_safety()` rejecting malformed archives, empty ZIPs, Zip-Slip member paths (`..`, `\`, `/`, drive letters), extreme entry counts, uncompressed size > `2 GiB`, and ZIP-bomb ratios > `100:1`. Added honest notes that ZIP validity ≠ APK validity/safety.
-2. **Upload temp-file / DB-rollback leak & chunk-header edge case** (`upload_service.py`) — Switched to `tempfile.mkstemp()` + atomic `os.replace()`, buffered header bytes across partial chunks, and added rollback file cleanup.
-3. **Missing `Content-Length` pre-check** (`backend/app/main.py`) — Added early HTTP `413` guard on `POST /api/v1/uploads` before request buffering.
-4. **`list_uploads` job ordering** (`upload_service.py`) — Picks latest job (`max(..., key=lambda j: j.created_at)`) instead of `[0]`.
-5. **SQL `LIKE` wildcard injection (`?q=%` returned all 4 apps)** (`backend/app/services/app_service.py`) — Escaped `\`, `%`, `_` with `escape="\\"`.
-6. **Missing security headers & CORS wildcard guard** (`main.py`, `config.py`) — Added `Referrer-Policy` and `Permissions-Policy`; stripped `*` from `cors_origin_list` when credentials are enabled.
-7. **Backend startup race on simultaneous restart** (`backend/entrypoint.sh`) — Added bounded 30s PostgreSQL readiness retry loop before `alembic upgrade head`.
-8. **Backend idle CPU (~50.7%)** (`backend/entrypoint.sh`) — Scoped Uvicorn reload watcher with `--reload-dir app` (dropped idle CPU to `10.63%`).
-9. **Upload directory permissions** (`backend/entrypoint.sh`) — Set `chmod 700 /app/uploads` (`drwx------`).
-10. **Duplicate upload UX bug** (`ApkDropzone.tsx`, `UploadPage.tsx`) — Cleared `selectedFile` cleanly via `resetSignal` after successful upload and updated security guardrail copy honestly.
-11. **Oversized frontend bundle (`875.82 kB` single chunk)** (`App.tsx`, `vite.config.ts`) — Added `React.lazy()` + `Suspense` route splitting and `manualChunks` (`index` now `45.68 kB` / `14.83 kB` gzip).
-12. **Documentation mismatch** (`README.md`) — Updated backend test command to use `backend\.venv\Scripts\python.exe -m pytest`.
-13. **Expanded test coverage** (`test_uploads.py`, `test_apps_and_analyses.py`, `test_health.py`) — Grew backend suite from `11` → `18` passing tests.
+## Files Modified During Independent Audit Fixes
+- `backend/app/analyzer/worker.py` — Suppressed misleading `Report` rows on failed analyses, added DB persistence error rollback/fallback marking job `failed` (`persistence_failed`), removed unused `joinedload` import.
+- `backend/tests/test_analyzer_phase2.py` — Added 6 audit tests: real X.509 DER cert, real binary AXML manifest parsing, failed-analysis no-report check, worker subprocess crash handling, retry guards (`400` DEMO / `409` processing / `400` missing APK), and duplicate enqueue isolation.
+- `DEVELOPMENT_STATUS.md` — Recorded independent audit matrix & results.
 
-## Known Remaining Limitations
-- Non-root `USER` in `backend`/`frontend` Dockerfiles deferred to production hardening (Phase 2/deployment) to avoid Windows host bind-mount UID issues in local dev.
-- Transitive `npm` audit warnings (`11` reported at install) and `recharts@2.x` deprecation notice remain for future dependency upgrade pass.
-- No rate limiting on `POST /api/v1/uploads` yet (add before public deployment on Render).
-- Starlette/AnyIO deprecation warning in pytest and React Router v7 future flag warnings in Vitest are cosmetic.
-- Real APK analysis engine is Phase 2 (not started).
-
-## Next Phase (Awaiting Approval)
-**Phase 2 — Isolated Static APK Analysis Engine** (only after your approval).
+## Next Phase (Awaiting Explicit Approval)
+**Phase 3 — Permission Purpose Intelligence & Explainable Risk Scoring** (do not start without approval).

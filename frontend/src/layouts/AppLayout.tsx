@@ -18,7 +18,7 @@ const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/upload', label: 'APK Upload', icon: Upload },
   { to: '/search', label: 'App Search', icon: Search },
-  { to: '/reports', label: 'Sample Reports', icon: FileText },
+  { to: '/reports', label: 'Reports', icon: FileText },
 ];
 
 export function AppLayout({ children }: { children: ReactNode }) {
@@ -59,10 +59,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
           <div className="rounded-xl border border-violet-500/20 bg-accent-soft/60 p-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-violet-700 dark:text-violet-300">
               <ShieldCheck className="h-3.5 w-3.5" />
-              Phase 1 Foundation
+              Phase 2 Static Analyzer
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-              Safe APK intake only. Static DEX/manifest analysis arrives in Phase 2.
+              Real Androguard extraction in an isolated non-root worker. No risk scoring yet.
             </p>
           </div>
           <div className="flex items-center justify-between gap-2">

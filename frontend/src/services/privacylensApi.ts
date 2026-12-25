@@ -4,6 +4,7 @@ import type {
   APKUploadListResponse,
   AnalysisDetailResponse,
   AnalysisListResponse,
+  AnalysisStatusResponse,
   ApplicationListResponse,
   HealthResponse,
   PlayUrlInspectResponse,
@@ -39,6 +40,23 @@ export async function fetchAnalyses(params?: {
 
 export async function fetchAnalysisDetail(analysisId: string): Promise<AnalysisDetailResponse> {
   const { data } = await apiClient.get<AnalysisDetailResponse>(`/analyses/${analysisId}`);
+  return data;
+}
+
+export async function fetchAnalysisStatus(analysisId: string): Promise<AnalysisStatusResponse> {
+  const { data } = await apiClient.get<AnalysisStatusResponse>(`/analyses/${analysisId}/status`);
+  return data;
+}
+
+export async function startAnalysis(apkFileId: string): Promise<AnalysisStatusResponse> {
+  const { data } = await apiClient.post<AnalysisStatusResponse>('/analyses', {
+    apk_file_id: apkFileId,
+  });
+  return data;
+}
+
+export async function retryAnalysis(analysisId: string): Promise<AnalysisStatusResponse> {
+  const { data } = await apiClient.post<AnalysisStatusResponse>(`/analyses/${analysisId}/retry`);
   return data;
 }
 

@@ -36,10 +36,11 @@ def get_platform_settings(db: Session, settings: Settings) -> SettingsResponse:
         notifications_enabled=pref.notifications_enabled,
         max_upload_size_mb=settings.max_upload_size_mb,
         allowed_extensions=list(ALLOWED_EXTENSIONS),
-        analysis_engine_status="planned_phase_2",
+        analysis_engine_status="active_phase_2",
         analysis_engine_message=(
-            "Phase 1 validates and stores APK uploads securely without execution. "
-            "Real static analysis is scheduled for Phase 2."
+            "Phase 2 static APK analyzer runs inside an isolated non-root worker "
+            "(read-only binary mount, internal network, resource & timeout limits). "
+            "Permission intelligence and risk scoring are scheduled for Phase 3."
         ),
     )
 

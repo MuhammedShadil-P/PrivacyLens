@@ -1,15 +1,15 @@
 #!/bin/sh
 set -e
 
-echo "[privacylens-backend] Ensuring upload directory exists with restricted permissions..."
+echo "[privacylens-backend] Ensuring upload directory permissions (backend RW, analyzer-worker RO)..."
 mkdir -p "${UPLOAD_DIR:-/app/uploads}"
-chmod 700 "${UPLOAD_DIR:-/app/uploads}" 2>/dev/null || true
+chgrp 10001 "${UPLOAD_DIR:-/app/uploads}" 2>/dev/null || true
+chmod 750 "${UPLOAD_DIR:-/app/uploads}" 2>/dev/null || true
 
 echo "[privacylens-backend] Waiting for PostgreSQL to accept connections..."
 python -c "
-import sys, time
+import sys, time, os
 from sqlalchemy import create_engine, text
-import os
 
 url = os.environ.get('DATABASE_URL', '')
 for attempt in range(1, 31):

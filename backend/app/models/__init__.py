@@ -1,6 +1,8 @@
 """Export all SQLAlchemy models so Alembic discovers the complete schema."""
 
 from app.models.analysis import (
+    APKCertificate,
+    APKComponent,
     AnalysisJob,
     AnalysisResult,
     DeclaredPermission,
@@ -22,6 +24,8 @@ __all__ = [
     "AnalysisJob",
     "AnalysisResult",
     "DeclaredPermission",
+    "APKComponent",
+    "APKCertificate",
     "RiskAssessment",
     "SDKDetection",
     "VersionHistory",

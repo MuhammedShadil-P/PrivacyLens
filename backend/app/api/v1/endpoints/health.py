@@ -28,8 +28,11 @@ def get_health(
         version=settings.app_version,
         phase=settings.app_phase,
         environment=settings.environment,
-        analysis_engine_available=False,
-        analysis_engine_note="Phase 1 foundation active. Real APK analysis engine is planned for Phase 2.",
+        analysis_engine_available=True,
+        analysis_engine_note=(
+            "Phase 2 isolated static APK analyzer active (Androguard metadata, manifest, "
+            "permissions, components, certificates, SHA-256). No risk scoring or execution."
+        ),
         database=DatabaseStatus(
             status="connected" if db_ok else "error",
             error_type=db_err,

@@ -31,8 +31,8 @@ def test_upload_valid_apk_succeeds_and_lists_record(client: TestClient) -> None:
     assert body["original_filename"] == "SampleApp.apk"
     assert body["file_size_bytes"] == len(apk_bytes)
     assert len(body["sha256_hash"]) == 64
-    assert body["analysis_status"] == "queued_phase1"
-    assert "Does not prove APK validity" in body["validation_notes"]
+    assert body["analysis_status"] == "queued"
+    assert "isolated static APK analysis" in body["analysis_note"]
 
     listing = client.get("/api/v1/uploads")
     assert listing.status_code == 200

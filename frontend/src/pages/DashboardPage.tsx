@@ -73,7 +73,7 @@ export function DashboardPage() {
       <PageHeader
         eyebrow={
           <>
-            <Badge variant="accent">Phase 1 Workspace</Badge>
+            <Badge variant="accent">Phase 2 Workspace</Badge>
             <DemoBadge label="Sample Data Marked DEMO" />
           </>
         }
@@ -270,7 +270,7 @@ export function DashboardPage() {
                         {formatRelativeTime(analysis.created_at)} ·{' '}
                         {analysis.is_demo
                           ? `${analysis.total_permissions} perms (DEMO)`
-                          : 'Awaiting Phase 2 engine'}
+                          : `${analysis.status} · ${analysis.total_permissions} perms`}
                       </p>
                     </div>
                     <span

@@ -48,13 +48,65 @@ export interface PlayUrlInspectResponse {
   explanation: string;
 }
 
+export interface MetadataEvidenceField {
+  key: string;
+  label: string;
+  value: string | number | boolean | null;
+  status: string;
+  source: string;
+  note: string | null;
+}
+
+export interface IntentFilterItem {
+  actions: string[];
+  categories: string[];
+  data_schemes: string[];
+}
+
+export interface APKComponentItem {
+  id: string;
+  component_type: 'activity' | 'service' | 'receiver' | 'provider' | string;
+  name: string;
+  exported_status: 'true' | 'false' | 'unknown' | string;
+  permission: string | null;
+  intent_filters: IntentFilterItem[];
+  source: string;
+}
+
+export interface APKCertificateItem {
+  id: string;
+  status: 'extracted' | 'malformed' | 'unsupported' | 'missing' | string;
+  subject: string | null;
+  issuer: string | null;
+  serial_number: string | null;
+  valid_from: string | null;
+  valid_until: string | null;
+  sha256_fingerprint: string | null;
+  sha1_fingerprint: string | null;
+  signature_algorithm: string | null;
+  signature_schemes: string[];
+  notes: string | null;
+  source: string;
+}
+
+export interface SigningSummary {
+  status: string;
+  schemes_present: Record<string, boolean | null>;
+  notes: string[];
+}
+
 export interface DeclaredPermission {
   id: string;
   permission_name: string;
-  category: string;
-  protection_level: string;
-  plain_explanation: string;
-  is_sensitive: boolean;
+  category: string | null;
+  protection_level: string | null;
+  plain_explanation: string | null;
+  is_sensitive: boolean | null;
+  source: string;
+  source_element: string | null;
+  occurrence_count: number;
+  max_sdk_version: number | null;
+  extraction_status: string;
 }
 
 export interface RiskAssessment {
@@ -84,18 +136,49 @@ export interface VersionHistoryItem {
   is_demo: boolean;
 }
 
+export interface AnalysisStatusResponse {
+  id: string;
+  apk_file_id: string | null;
+  status: string;
+  progress_pct: number;
+  current_step: string | null;
+  status_message: string | null;
+  error_code: string | null;
+  error_message: string | null;
+  engine_version: string;
+  worker_id: string | null;
+  duration_ms: number | null;
+  retry_count: number;
+  is_demo: boolean;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface AnalysisSummary {
   id: string;
+  apk_file_id: string | null;
+  original_filename: string | null;
+  package_name: string | null;
+  app_label: string | null;
   status: string;
+  progress_pct: number;
+  current_step: string | null;
   status_message: string | null;
+  error_code: string | null;
   engine_version: string;
   is_demo: boolean;
   created_at: string;
+  started_at: string | null;
   completed_at: string | null;
+  duration_ms: number | null;
   application: ApplicationSummary | null;
   report_title: string | null;
   total_permissions: number;
-  sensitive_permissions: number;
+  sensitive_permissions: number | null;
+  total_components: number;
+  total_certificates: number;
   detected_sdks_count: number;
   risk_score: number | null;
   risk_level: string | null;
@@ -109,24 +192,53 @@ export interface AnalysisListResponse {
 
 export interface AnalysisDetailResponse {
   id: string;
+  apk_file_id: string | null;
+  original_filename: string | null;
   status: string;
+  progress_pct: number;
+  current_step: string | null;
   status_message: string | null;
+  error_code: string | null;
+  error_message: string | null;
   engine_version: string;
+  worker_id: string | null;
+  duration_ms: number | null;
+  retry_count: number;
   is_demo: boolean;
   created_at: string;
+  started_at: string | null;
   completed_at: string | null;
   application: ApplicationSummary | null;
   report_title: string | null;
+  package_name: string | null;
+  app_label: string | null;
   version_name: string | null;
+  version_code: number | null;
   min_sdk: number | null;
   target_sdk: number | null;
+  max_sdk: number | null;
+  compile_sdk: number | null;
+  platform_build_version: string | null;
+  sha256_hash: string | null;
+  file_size_bytes: number | null;
+  manifest_present: boolean | null;
   summary: string | null;
   disclaimer: string;
   total_permissions: number;
-  sensitive_permissions: number;
+  sensitive_permissions: number | null;
+  total_components: number;
+  total_certificates: number;
   detected_sdks_count: number;
+  metadata_fields: MetadataEvidenceField[];
+  application_flags: Record<string, boolean | null>;
+  application_metadata: Array<{ name: string; value: string }>;
+  signing_summary: SigningSummary | null;
+  extraction_status: Record<string, string>;
+  limitations: string[];
   risk_assessment: RiskAssessment | null;
   permissions: DeclaredPermission[];
+  components: APKComponentItem[];
+  certificates: APKCertificateItem[];
   sdks: SDKDetection[];
   version_history: VersionHistoryItem[];
 }

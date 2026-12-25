@@ -89,7 +89,7 @@ export function LandingPage() {
       <section className="mx-auto max-w-6xl px-4 pb-20 pt-20 text-center sm:px-6 sm:pt-28">
         <div className="inline-flex items-center gap-2 rounded-full border border-violet-500/20 bg-surface/80 px-3.5 py-1.5 text-xs font-medium text-muted-foreground shadow-sm backdrop-blur">
           <Sparkles className="h-3.5 w-3.5 text-accent" />
-          <span>Phase 1 Foundation Live</span>
+          <span>Phase 2 Static Analyzer Live</span>
           <span className="h-1 w-1 rounded-full bg-border" />
           <span className="text-violet-600 dark:text-violet-300">Android Privacy Intelligence</span>
         </div>

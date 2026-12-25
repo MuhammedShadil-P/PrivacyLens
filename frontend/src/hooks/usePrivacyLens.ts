@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   fetchAnalyses,
   fetchAnalysisDetail,
+  fetchAnalysisStatus,
   fetchApps,
   fetchHealth,
   fetchSettings,
@@ -40,6 +41,23 @@ export function useAnalysisDetail(analysisId?: string) {
     queryKey: ['analysis', analysisId],
     queryFn: () => fetchAnalysisDetail(analysisId!),
     enabled: Boolean(analysisId),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === 'queued' || status === 'processing' ? 2000 : false;
+    },
+  });
+}
+
+export function useAnalysisStatus(analysisId?: string | null) {
+  return useQuery({
+    queryKey: ['analysis-status', analysisId],
+    queryFn: () => fetchAnalysisStatus(analysisId!),
+    enabled: Boolean(analysisId),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      if (!status) return 1500;
+      return status === 'queued' || status === 'processing' ? 1500 : false;
+    },
   });
 }
 
@@ -47,6 +65,12 @@ export function useUploads() {
   return useQuery({
     queryKey: ['uploads'],
     queryFn: fetchUploads,
+    refetchInterval: (query) => {
+      const hasActive = query.state.data?.items.some(
+        (item) => item.analysis_status === 'queued' || item.analysis_status === 'processing'
+      );
+      return hasActive ? 2500 : false;
+    },
   });
 }
 

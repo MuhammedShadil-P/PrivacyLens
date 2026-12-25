@@ -1,24 +1,130 @@
-"""Analysis listing and detail service."""
+"""Analysis queue management, status, metadata, permissions, and detail service."""
 
+import json
+from typing import Any
+
+from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.models import AnalysisJob, AnalysisResult, Application
+from app.analyzer import ANALYZER_ENGINE_VERSION
+from app.models import APKFile, AnalysisJob, AnalysisResult, Application
 from app.schemas.analysis import (
+    APKCertificateSchema,
+    APKComponentSchema,
     AnalysisDetailResponse,
     AnalysisListResponse,
+    AnalysisMetadataResponse,
+    AnalysisPermissionsResponse,
+    AnalysisStatusResponse,
     AnalysisSummary,
     DeclaredPermissionSchema,
+    IntentFilterSchema,
+    MetadataEvidenceFieldSchema,
     RiskAssessmentSchema,
     SDKDetectionSchema,
+    SigningSummarySchema,
     VersionHistorySchema,
 )
 from app.schemas.app import ApplicationSummary
 
 DEMO_ANALYSES_NOTICE = (
-    "Records marked DEMO are illustrative Phase 1 demonstration reports. "
-    "Uploaded APKs remain queued_phase1 until the static analysis engine is built in Phase 2."
+    "Records marked DEMO are illustrative Phase 1 demonstration fixtures. "
+    "Real static analyses (is_demo=false) are extracted by the isolated Phase 2 Androguard worker."
 )
+
+DECLARED_VS_RUNTIME_NOTE = (
+    "Declared permissions reflect entries listed in AndroidManifest.xml only. "
+    "They do NOT prove that a permission is granted, exercised at runtime, or indicative of malice."
+)
+
+
+def _safe_json_loads(raw: str | None, default: Any) -> Any:
+    if not raw:
+        return default
+    try:
+        return json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return default
+
+
+def enqueue_analysis_job(db: Session, apk_file_id: str) -> AnalysisStatusResponse:
+    """Create and enqueue a new isolated Phase 2 static analysis job for an uploaded APK."""
+    apk_file = db.get(APKFile, apk_file_id)
+    if not apk_file:
+        raise HTTPException(status_code=404, detail="Uploaded APK record not found.")
+    if apk_file.is_demo:
+        raise HTTPException(status_code=400, detail="Demo records cannot be queued for real APK parsing.")
+
+    job = AnalysisJob(
+        apk_file_id=apk_file.id,
+        status="queued",
+        progress_pct=0,
+        current_step="Queued for isolated static analyzer worker",
+        status_message="Queued for real Phase 2 static analysis in isolated non-root worker.",
+        engine_version=ANALYZER_ENGINE_VERSION,
+        is_demo=False,
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    return _to_status_response(job)
+
+
+def retry_analysis_job(db: Session, analysis_id: str) -> AnalysisStatusResponse:
+    """Re-queue an existing failed or completed real APK analysis job."""
+    job = db.get(AnalysisJob, analysis_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Analysis job not found.")
+    if job.is_demo:
+        raise HTTPException(status_code=400, detail="DEMO fixtures cannot be re-analyzed.")
+    if not job.apk_file_id:
+        raise HTTPException(status_code=400, detail="Associated APK file is unavailable.")
+    if job.status == "processing":
+        raise HTTPException(status_code=409, detail="Analysis job is currently processing.")
+
+    job.status = "queued"
+    job.progress_pct = 0
+    job.current_step = "Re-queued for isolated static analyzer worker"
+    job.status_message = "Re-queued for Phase 2 static analysis."
+    job.error_code = None
+    job.error_message = None
+    job.started_at = None
+    job.completed_at = None
+    job.duration_ms = None
+    job.retry_count = (job.retry_count or 0) + 1
+    db.commit()
+    db.refresh(job)
+    return _to_status_response(job)
+
+
+def _to_status_response(job: AnalysisJob) -> AnalysisStatusResponse:
+    return AnalysisStatusResponse(
+        id=job.id,
+        apk_file_id=job.apk_file_id,
+        status=job.status,
+        progress_pct=job.progress_pct,
+        current_step=job.current_step,
+        status_message=job.status_message,
+        error_code=job.error_code,
+        error_message=job.error_message,
+        engine_version=job.engine_version,
+        worker_id=job.worker_id,
+        duration_ms=job.duration_ms,
+        retry_count=job.retry_count,
+        is_demo=job.is_demo,
+        started_at=job.started_at,
+        completed_at=job.completed_at,
+        created_at=job.created_at,
+        updated_at=job.updated_at,
+    )
+
+
+def get_analysis_status(db: Session, analysis_id: str) -> AnalysisStatusResponse | None:
+    job = db.get(AnalysisJob, analysis_id)
+    if not job:
+        return None
+    return _to_status_response(job)
 
 
 def list_analyses(
@@ -36,6 +142,7 @@ def list_analyses(
     jobs = db.scalars(
         base_stmt.options(
             joinedload(AnalysisJob.application),
+            joinedload(AnalysisJob.apk_file),
             joinedload(AnalysisJob.report),
             joinedload(AnalysisJob.result).joinedload(AnalysisResult.risk_assessment),
         )
@@ -51,12 +158,29 @@ def list_analyses(
         items.append(
             AnalysisSummary(
                 id=job.id,
+                apk_file_id=job.apk_file_id,
+                original_filename=job.apk_file.original_filename if job.apk_file else None,
+                package_name=(
+                    result.package_name
+                    if result and result.package_name
+                    else (job.application.package_name if job.application else None)
+                ),
+                app_label=(
+                    result.app_label
+                    if result and result.app_label
+                    else (job.application.name if job.application else None)
+                ),
                 status=job.status,
+                progress_pct=job.progress_pct,
+                current_step=job.current_step,
                 status_message=job.status_message,
+                error_code=job.error_code,
                 engine_version=job.engine_version,
                 is_demo=job.is_demo,
                 created_at=job.created_at,
+                started_at=job.started_at,
                 completed_at=job.completed_at,
+                duration_ms=job.duration_ms,
                 application=(
                     ApplicationSummary.model_validate(job.application)
                     if job.application
@@ -64,7 +188,9 @@ def list_analyses(
                 ),
                 report_title=job.report.title if job.report else None,
                 total_permissions=result.total_permissions if result else 0,
-                sensitive_permissions=result.sensitive_permissions if result else 0,
+                sensitive_permissions=result.sensitive_permissions if result else None,
+                total_components=result.total_components if result else 0,
+                total_certificates=result.total_certificates if result else 0,
                 detected_sdks_count=result.detected_sdks_count if result else 0,
                 risk_score=risk.score if risk else None,
                 risk_level=risk.risk_level if risk else None,
@@ -80,8 +206,11 @@ def get_analysis_detail(db: Session, analysis_id: str) -> AnalysisDetailResponse
         .where(AnalysisJob.id == analysis_id)
         .options(
             joinedload(AnalysisJob.application).joinedload(Application.version_history),
+            joinedload(AnalysisJob.apk_file),
             joinedload(AnalysisJob.report),
             joinedload(AnalysisJob.result).joinedload(AnalysisResult.permissions),
+            joinedload(AnalysisJob.result).joinedload(AnalysisResult.components),
+            joinedload(AnalysisJob.result).joinedload(AnalysisResult.certificates),
             joinedload(AnalysisJob.result).joinedload(AnalysisResult.risk_assessment),
             joinedload(AnalysisJob.result).joinedload(AnalysisResult.sdk_detections),
         )
@@ -91,12 +220,13 @@ def get_analysis_detail(db: Session, analysis_id: str) -> AnalysisDetailResponse
         return None
 
     result = job.result
+    apk_file = job.apk_file
     disclaimer = (
         result.disclaimer
         if result
         else (
-            "Phase 1 intake record: this APK was validated and stored safely without execution. "
-            "Real static APK analysis is scheduled for Phase 2."
+            "Analysis job has not finished yet. Uploaded APKs are inspected statically inside an "
+            "isolated non-root worker and are never executed."
         )
     )
 
@@ -108,26 +238,117 @@ def get_analysis_detail(db: Session, analysis_id: str) -> AnalysisDetailResponse
         )
         version_history = [VersionHistorySchema.model_validate(v) for v in sorted_versions]
 
+    metadata_fields = [
+        MetadataEvidenceFieldSchema.model_validate(item)
+        for item in _safe_json_loads(result.metadata_json if result else None, [])
+    ]
+    signing_raw = _safe_json_loads(result.signing_summary_json if result else None, None)
+    signing_summary = SigningSummarySchema.model_validate(signing_raw) if signing_raw else None
+    extraction_status = _safe_json_loads(result.extraction_status_json if result else None, {})
+    limitations = _safe_json_loads(result.limitations_json if result else None, [])
+    app_flags = _safe_json_loads(result.application_flags_json if result else None, {})
+    app_metadata = _safe_json_loads(result.application_metadata_json if result else None, [])
+
+    components: list[APKComponentSchema] = []
+    if result:
+        for comp in result.components:
+            filters_raw = _safe_json_loads(comp.intent_filters_json, [])
+            components.append(
+                APKComponentSchema(
+                    id=comp.id,
+                    component_type=comp.component_type,
+                    name=comp.name,
+                    exported_status=comp.exported_status,
+                    permission=comp.permission,
+                    intent_filters=[IntentFilterSchema.model_validate(f) for f in filters_raw],
+                    source=comp.source,
+                )
+            )
+
+    certificates: list[APKCertificateSchema] = []
+    if result:
+        for cert in result.certificates:
+            certificates.append(
+                APKCertificateSchema(
+                    id=cert.id,
+                    status=cert.status,
+                    subject=cert.subject,
+                    issuer=cert.issuer,
+                    serial_number=cert.serial_number,
+                    valid_from=cert.valid_from,
+                    valid_until=cert.valid_until,
+                    sha256_fingerprint=cert.sha256_fingerprint,
+                    sha1_fingerprint=cert.sha1_fingerprint,
+                    signature_algorithm=cert.signature_algorithm,
+                    signature_schemes=_safe_json_loads(cert.signature_schemes_json, []),
+                    notes=cert.notes,
+                    source=cert.source,
+                )
+            )
+
     return AnalysisDetailResponse(
         id=job.id,
+        apk_file_id=job.apk_file_id,
+        original_filename=apk_file.original_filename if apk_file else None,
         status=job.status,
+        progress_pct=job.progress_pct,
+        current_step=job.current_step,
         status_message=job.status_message,
+        error_code=job.error_code,
+        error_message=job.error_message,
         engine_version=job.engine_version,
+        worker_id=job.worker_id,
+        duration_ms=job.duration_ms,
+        retry_count=job.retry_count,
         is_demo=job.is_demo,
         created_at=job.created_at,
+        started_at=job.started_at,
         completed_at=job.completed_at,
         application=(
             ApplicationSummary.model_validate(job.application) if job.application else None
         ),
         report_title=job.report.title if job.report else None,
+        package_name=(
+            result.package_name
+            if result and result.package_name
+            else (job.application.package_name if job.application else None)
+        ),
+        app_label=(
+            result.app_label
+            if result and result.app_label
+            else (job.application.name if job.application else None)
+        ),
         version_name=result.version_name if result else None,
+        version_code=result.version_code if result else None,
         min_sdk=result.min_sdk if result else None,
         target_sdk=result.target_sdk if result else None,
+        max_sdk=result.max_sdk if result else None,
+        compile_sdk=result.compile_sdk if result else None,
+        platform_build_version=result.platform_build_version if result else None,
+        sha256_hash=(
+            result.sha256_hash
+            if result and result.sha256_hash
+            else (apk_file.sha256_hash if apk_file else None)
+        ),
+        file_size_bytes=(
+            result.file_size_bytes
+            if result and result.file_size_bytes is not None
+            else (apk_file.file_size_bytes if apk_file else None)
+        ),
+        manifest_present=result.manifest_present if result else None,
         summary=result.summary if result else job.status_message,
         disclaimer=disclaimer,
         total_permissions=result.total_permissions if result else 0,
-        sensitive_permissions=result.sensitive_permissions if result else 0,
+        sensitive_permissions=result.sensitive_permissions if result else None,
+        total_components=result.total_components if result else 0,
+        total_certificates=result.total_certificates if result else 0,
         detected_sdks_count=result.detected_sdks_count if result else 0,
+        metadata_fields=metadata_fields,
+        application_flags=app_flags,
+        application_metadata=app_metadata,
+        signing_summary=signing_summary,
+        extraction_status=extraction_status,
+        limitations=limitations,
         risk_assessment=(
             RiskAssessmentSchema.model_validate(result.risk_assessment)
             if result and result.risk_assessment
@@ -138,10 +359,55 @@ def get_analysis_detail(db: Session, analysis_id: str) -> AnalysisDetailResponse
             if result
             else []
         ),
+        components=components,
+        certificates=certificates,
         sdks=(
             [SDKDetectionSchema.model_validate(s) for s in result.sdk_detections]
             if result
             else []
         ),
         version_history=version_history,
+    )
+
+
+def get_analysis_permissions(db: Session, analysis_id: str) -> AnalysisPermissionsResponse | None:
+    detail = get_analysis_detail(db=db, analysis_id=analysis_id)
+    if not detail:
+        return None
+    return AnalysisPermissionsResponse(
+        analysis_id=detail.id,
+        is_demo=detail.is_demo,
+        status=detail.status,
+        total_permissions=len(detail.permissions),
+        declared_vs_runtime_note=DECLARED_VS_RUNTIME_NOTE,
+        items=detail.permissions,
+    )
+
+
+def get_analysis_metadata(db: Session, analysis_id: str) -> AnalysisMetadataResponse | None:
+    detail = get_analysis_detail(db=db, analysis_id=analysis_id)
+    if not detail:
+        return None
+    return AnalysisMetadataResponse(
+        analysis_id=detail.id,
+        is_demo=detail.is_demo,
+        status=detail.status,
+        package_name=detail.package_name,
+        app_label=detail.app_label,
+        version_name=detail.version_name,
+        version_code=detail.version_code,
+        min_sdk=detail.min_sdk,
+        target_sdk=detail.target_sdk,
+        max_sdk=detail.max_sdk,
+        compile_sdk=detail.compile_sdk,
+        platform_build_version=detail.platform_build_version,
+        sha256_hash=detail.sha256_hash,
+        file_size_bytes=detail.file_size_bytes,
+        manifest_present=detail.manifest_present,
+        metadata_fields=detail.metadata_fields,
+        application_flags=detail.application_flags,
+        application_metadata=detail.application_metadata,
+        signing_summary=detail.signing_summary,
+        extraction_status=detail.extraction_status,
+        limitations=detail.limitations,
     )

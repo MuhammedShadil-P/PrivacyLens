@@ -1,48 +1,52 @@
-# PrivacyLens Architecture (Phase 1 Foundation)
+# PrivacyLens Architecture (Phase 2 — Isolated Static APK Analyzer)
 
-## Architecture Style: Modular Monolith
+## Architecture Style: Modular Monolith + Dedicated Non-Root Analyzer Worker
 
-PrivacyLens uses a single deployable backend modular monolith alongside a React SPA frontend and PostgreSQL database. Unnecessary microservices are intentionally avoided in Phase 1 to keep local development, debugging, and future Render/Vercel deployment straightforward.
+PrivacyLens preserves the Phase 1 modular monolith architecture while separating untrusted APK parsing out of the FastAPI API process into a dedicated, resource-limited, non-root worker container (`analyzer-worker`).
 
 ```text
 Browser (http://localhost:5173)
   │
   ▼
 Frontend (React + TypeScript + Vite + Tailwind CSS)
-  │  Axios + TanStack Query (/api/v1 via Vite proxy in dev, or VITE_API_BASE_URL in prod)
+  │  Axios + TanStack Query (/api/v1)
   ▼
-Backend (FastAPI + Pydantic v2 + SQLAlchemy 2.0 + Alembic)
-  │  Structured logging, safe error handling, APK upload validation
-  ├── PostgreSQL 16 (13 foundation tables, DEMO seed records marked is_demo=true)
-  └── Isolated Upload Volume (/app/uploads — non-executable, UUID filenames, SHA-256)
+Backend API (FastAPI + Pydantic v2 + SQLAlchemy 2.0 + Alembic)
+  │  Validates uploads, computes SHA-256, stores on apk_uploads (0640, GID 10001)
+  │  Enqueues AnalysisJob (status="queued") — NEVER parses APKs in-process
+  ├── PostgreSQL 16 (privacylens-net + privacylens-analysis-net)
+  └── apk_uploads volume (RW in backend, RO :ro in analyzer-worker)
+         ▲
+         │ read-only binary mount + internal-only DB network
+         ▼
+analyzer-worker (UID/GID 10001, read_only: true, cap_drop: ALL, mem: 512m, cpus: 1.0)
+  │  Polls queued jobs (SELECT ... FOR UPDATE SKIP LOCKED)
+  │  Spawns short-lived subprocess: python -m app.analyzer.runner
+  │    • NO DATABASE_URL or secrets in subprocess env
+  │    • POSIX resource.setrlimit (memory, CPU, output size) + hard wall timeout
+  │    • Writes structured JSON to /tmp (noexec,nosuid,nodev,64m)
+  │    • Never executes, installs, or imports APK code
+  ▼
+Persists real results (is_demo=false) → AnalysisResult, DeclaredPermission,
+APKComponent, APKCertificate, Report
 ```
 
-## Module Boundaries
+## Analyzer Modules (`backend/app/analyzer/`)
+| Module | Responsibility |
+|---|---|
+| `models.py` | Pure dataclass output structures (no SQLAlchemy dependency) |
+| `validator.py` | Bounds, ZIP magic header, Zip-Slip, entry count, ZIP-bomb, manifest size/presence check |
+| `fingerprint.py` | Streaming SHA-256 digest & exact file size |
+| `manifest_parser.py` | Binary AXML (Androguard) + plain XML fallback parsing for `AndroidManifest.xml` |
+| `metadata_extractor.py` | Evidence-backed metadata fields (`extracted` vs `unavailable`; no fabricated defaults) |
+| `permission_extractor.py` | Exact declared permission strings, deduplication + occurrence count (`uses-permission`, `uses-permission-sdk-23`) |
+| `component_extractor.py` | Activities, services, receivers, providers, determinable `exported` state (`true`/`false`/`unknown`), permissions, intent-filters |
+| `certificate_extractor.py` | Signing schemes (`v1`/`v2`/`v3`/`v3.1`) and X.509 certificate metadata via `asn1crypto` |
+| `orchestrator.py` | Coordinates modules, computes section extraction statuses, attaches honest limitations |
+| `runner.py` | Subprocess entrypoint with OS `setrlimit` caps |
+| `worker.py` | Long-running PostgreSQL queue worker, subprocess timeout manager, atomic DB persistence |
 
-### Frontend (`frontend/src/`)
-- `components/ui/` — Reusable primitive components (buttons, cards, badges, inputs, skeletons).
-- `components/navigation/` — Responsive navbar, app shell sidebar, mobile drawer, theme toggle (`light` / `dark` / `system`).
-- `components/upload/` — APK drag-and-drop uploader, client-side Zod/extension/size checks, upload history.
-- `components/shared/` — `BrandLogo`, `DemoBadge`, `ApiStatusPill`, `PageHeader`, `ErrorBanner`.
-- `layouts/` — `MarketingLayout` (landing) and `AppLayout` (dashboard/tools).
-- `pages/` — Landing, Dashboard, Upload, Search, Sample Reports, Report Detail, Not Found.
-- `services/` — Axios instance and typed PrivacyLens API functions.
-- `schemas/` & `types/` — Zod validation schemas and TypeScript API contracts.
-
-### Backend (`backend/app/`)
-- `core/` — Environment config, structured logging, security helpers (filename sanitization, path traversal protection, ZIP/APK magic bytes, streaming SHA-256), safe exception handlers.
-- `database/` — SQLAlchemy declarative base, session management, DB health ping, idempotent DEMO seed script.
-- `models/` — All 13 foundation tables (`users`, `sessions`, `user_preferences`, `applications`, `apk_files`, `watchlists`, `analysis_jobs`, `analysis_results`, `declared_permissions`, `risk_assessments`, `sdk_detections`, `version_history`, `reports`).
-- `schemas/` — Pydantic v2 request/response DTOs.
-- `services/` — Business logic separated from FastAPI route handlers.
-- `api/v1/` — Versioned REST endpoints (`/health`, `/apps`, `/analyses`, `/uploads`, `/settings`).
-
-## Security Design for Untrusted APKs
-1. **No execution** — Uploaded APKs are never executed, installed, or unpacked into a web-served directory.
-2. **Defense-in-depth upload validation** — Extension check (`.apk`), non-empty check, configurable max size (`MAX_UPLOAD_SIZE_MB`), ZIP/APK magic-bytes check (`PK\x03\x04` / `PK\x05\x06` / `PK\x07\x08`), filename sanitization, path traversal rejection, and UUID storage filename.
-3. **Future Phase 2+ requirement** — Real static analysis (manifest/DEX/SDK parsing) must run inside isolated, non-root, memory/CPU-limited worker containers with no outbound network access and read-only binary mounts.
-
-## Honest Data Separation
-- Every demonstration record in PostgreSQL carries `is_demo = true` and `data_origin = "DEMO"`.
-- Uploaded APKs in Phase 1 create `analysis_jobs` with `status = "queued_phase1"` and explicitly report that the real static analysis engine is planned for Phase 2.
-- Google Play URL inspection extracts the package ID client/server-side and clearly explains that a Play Store URL does not provide the APK binary for analysis.
+## Supported Capabilities & Known Limitations
+- **Supported:** Binary Android XML (`AXML`), standard ZIP-packaged APKs, v1/v2/v3/v3.1 signing metadata presence, X.509 DER parsing, missing/malformed manifest & cert reporting without crashing.
+- **Unsupported / Deferred:** Split APKs / App Bundles (`.aab`/`.apks`), `resources.arsc` full localization lookup, DEX bytecode inspection (Phase 4), SDK detection (Phase 4), permission purpose/risk scoring (Phase 3), clone indicators (Phase 4), AI explanations, PDF reports (Phase 5), multi-tenant authentication & authorization (Phase 6).
+- **Isolation caveat:** Docker containers share the host Linux kernel (WSL2 on Windows). While `analyzer-worker` applies non-root UID, `read_only`, `cap_drop: ALL`, `no-new-privileges`, `internal: true` network, `:ro` upload mount, memory/CPU/PID limits, and stripped-env subprocess timeouts, **Docker alone does not guarantee complete sandbox isolation**. Production internet-facing deployments should pair this design with gVisor/Kata/Firecracker microVMs and upload rate limiting.

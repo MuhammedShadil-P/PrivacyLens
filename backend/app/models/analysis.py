@@ -1,4 +1,4 @@
-"""Analysis pipeline, permission intelligence, SDK, risk, version, and report models."""
+"""Analysis pipeline, manifest components, certificates, SDK, risk, version, and report models."""
 
 from datetime import datetime
 from typing import Optional
@@ -10,7 +10,7 @@ from app.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class AnalysisJob(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Tracks an APK intake or analysis job (Phase 1 real uploads stay queued_phase1)."""
+    """Tracks an APK intake or isolated static analysis job."""
 
     __tablename__ = "analysis_jobs"
 
@@ -20,9 +20,16 @@ class AnalysisJob(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     apk_file_id: Mapped[Optional[str]] = mapped_column(
         String(36), ForeignKey("apk_files.id", ondelete="SET NULL"), index=True, nullable=True
     )
-    status: Mapped[str] = mapped_column(String(32), index=True, default="queued_phase1", nullable=False)
+    status: Mapped[str] = mapped_column(String(32), index=True, default="queued", nullable=False)
     status_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    engine_version: Mapped[str] = mapped_column(String(32), default="phase1-intake", nullable=False)
+    engine_version: Mapped[str] = mapped_column(String(48), default="androguard-phase2", nullable=False)
+    progress_pct: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    current_step: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    error_code: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    worker_id: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    duration_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, index=True, nullable=False)
     started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -38,26 +45,48 @@ class AnalysisJob(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class AnalysisResult(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """High-level summary produced by an analysis job (Phase 1: DEMO records only)."""
+    """Structured static analysis result produced by the worker (or Phase 1 DEMO seed)."""
 
     __tablename__ = "analysis_results"
 
     analysis_job_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("analysis_jobs.id", ondelete="CASCADE"), unique=True, nullable=False
     )
-    version_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    package_name: Mapped[Optional[str]] = mapped_column(String(180), index=True, nullable=True)
+    app_label: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    version_name: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     version_code: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     min_sdk: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     target_sdk: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    max_sdk: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    compile_sdk: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    platform_build_version: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    sha256_hash: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
+    file_size_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    manifest_present: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
     summary: Mapped[str] = mapped_column(Text, nullable=False)
     disclaimer: Mapped[str] = mapped_column(Text, nullable=False)
     total_permissions: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    sensitive_permissions: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    sensitive_permissions: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     detected_sdks_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    total_components: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    total_certificates: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    metadata_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    signing_summary_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    extraction_status_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    limitations_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    application_flags_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    application_metadata_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     analysis_job: Mapped["AnalysisJob"] = relationship(back_populates="result")
     permissions: Mapped[list["DeclaredPermission"]] = relationship(
+        back_populates="analysis_result", cascade="all, delete-orphan"
+    )
+    components: Mapped[list["APKComponent"]] = relationship(
+        back_populates="analysis_result", cascade="all, delete-orphan"
+    )
+    certificates: Mapped[list["APKCertificate"]] = relationship(
         back_populates="analysis_result", cascade="all, delete-orphan"
     )
     risk_assessment: Mapped[Optional["RiskAssessment"]] = relationship(
@@ -69,24 +98,75 @@ class AnalysisResult(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class DeclaredPermission(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Android permission declared in a manifest (never sole proof of malice)."""
+    """Android permission declared in a manifest (never sole proof of malice).
+
+    Phase 2 real extractions leave category/protection_level/plain_explanation/is_sensitive
+    as NULL until Phase 3 permission intelligence is implemented.
+    """
 
     __tablename__ = "declared_permissions"
 
     analysis_result_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("analysis_results.id", ondelete="CASCADE"), index=True, nullable=False
     )
-    permission_name: Mapped[str] = mapped_column(String(180), index=True, nullable=False)
-    category: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
-    protection_level: Mapped[str] = mapped_column(String(32), default="normal", nullable=False)
-    plain_explanation: Mapped[str] = mapped_column(Text, nullable=False)
-    is_sensitive: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    permission_name: Mapped[str] = mapped_column(String(220), index=True, nullable=False)
+    category: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
+    protection_level: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    plain_explanation: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_sensitive: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    source: Mapped[str] = mapped_column(String(64), default="AndroidManifest.xml", nullable=False)
+    source_element: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    occurrence_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    max_sdk_version: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    extraction_status: Mapped[str] = mapped_column(String(24), default="extracted", nullable=False)
 
     analysis_result: Mapped["AnalysisResult"] = relationship(back_populates="permissions")
 
 
+class APKComponent(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Application component declared in AndroidManifest.xml."""
+
+    __tablename__ = "apk_components"
+
+    analysis_result_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("analysis_results.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    component_type: Mapped[str] = mapped_column(String(24), index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(300), nullable=False)
+    exported_status: Mapped[str] = mapped_column(String(16), default="unknown", nullable=False)
+    permission: Mapped[Optional[str]] = mapped_column(String(220), nullable=True)
+    intent_filters_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source: Mapped[str] = mapped_column(String(64), default="AndroidManifest.xml", nullable=False)
+
+    analysis_result: Mapped["AnalysisResult"] = relationship(back_populates="components")
+
+
+class APKCertificate(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """APK signing certificate metadata (presence does NOT prove trustworthiness)."""
+
+    __tablename__ = "apk_certificates"
+
+    analysis_result_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("analysis_results.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(24), default="extracted", nullable=False)
+    subject: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    issuer: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    serial_number: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    valid_from: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    valid_until: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    sha256_fingerprint: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
+    sha1_fingerprint: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    signature_algorithm: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    signature_schemes_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source: Mapped[str] = mapped_column(String(80), default="APK signing metadata", nullable=False)
+
+    analysis_result: Mapped["AnalysisResult"] = relationship(back_populates="certificates")
+
+
 class RiskAssessment(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Explainable privacy risk summary (real scoring engine scheduled for Phase 2+)."""
+    """Explainable privacy risk summary (DEMO only until Phase 3)."""
 
     __tablename__ = "risk_assessments"
 
@@ -103,7 +183,7 @@ class RiskAssessment(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class SDKDetection(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Third-party SDK signature entry (real detection engine scheduled for Phase 2+)."""
+    """Third-party SDK signature entry (DEMO only until Phase 4)."""
 
     __tablename__ = "sdk_detections"
 
@@ -120,7 +200,7 @@ class SDKDetection(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class VersionHistory(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Historical snapshot records for future version privacy timelines."""
+    """Historical snapshot records for future version privacy timelines (Phase 5)."""
 
     __tablename__ = "version_history"
 
@@ -138,7 +218,7 @@ class VersionHistory(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class Report(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Shareable / exportable report metadata (PDF export scheduled for a future phase)."""
+    """Shareable / exportable report metadata (PDF export scheduled for Phase 5)."""
 
     __tablename__ = "reports"
 
