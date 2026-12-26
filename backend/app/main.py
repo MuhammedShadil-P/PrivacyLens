@@ -13,6 +13,7 @@ from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.rate_limit import rate_limiter
 
 logger = logging.getLogger("privacylens.http")
 
@@ -38,8 +39,9 @@ def create_app() -> FastAPI:
         title=f"{settings.app_name} API",
         version=settings.app_version,
         description=(
-            "Android Privacy Intelligence — Phase 1 modular monolith API. "
-            "Know what's inside your apps."
+            "Android Privacy Intelligence — modular monolith API with isolated static APK analysis, "
+            "privacy intelligence, DEX/SDK/identity watch, comparisons, timeline, PDF export, "
+            "hybrid accounts, watchlists, and grounded Ask PrivacyLens Q&A."
         ),
         docs_url="/docs",
         redoc_url="/redoc",
@@ -59,6 +61,40 @@ def create_app() -> FastAPI:
         request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
         start = time.perf_counter()
 
+        def _apply_security_headers(resp, req_id: str, path: str) -> None:
+            resp.headers["X-Request-ID"] = req_id
+            resp.headers["X-Content-Type-Options"] = "nosniff"
+            resp.headers["X-Frame-Options"] = "DENY"
+            resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+            resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+            if path.startswith("/api/"):
+                resp.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+
+        # Sliding-window rate limiting on upload, auth, and assistant endpoints
+        if settings.environment != "test" and request.method == "POST":
+            client_ip = request.client.host if request.client else "unknown"
+            limit_rule: tuple[str, int] | None = None
+            if request.url.path == "/api/v1/uploads":
+                limit_rule = ("uploads", settings.rate_limit_uploads_per_min)
+            elif request.url.path in ("/api/v1/auth/login", "/api/v1/auth/register"):
+                limit_rule = ("auth", settings.rate_limit_auth_per_min)
+            elif request.url.path == "/api/v1/assistant/ask":
+                limit_rule = ("assistant", settings.rate_limit_assistant_per_min)
+            if limit_rule is not None:
+                bucket, max_per_min = limit_rule
+                allowed, retry_after = rate_limiter.check(bucket, client_ip, max_per_min)
+                if not allowed:
+                    response = JSONResponse(
+                        status_code=429,
+                        content={
+                            "error": "rate_limit_exceeded",
+                            "detail": "Too many requests. Please wait a moment and try again.",
+                        },
+                        headers={"Retry-After": str(retry_after)},
+                    )
+                    _apply_security_headers(response, request_id, request.url.path)
+                    return response
+
         # Early Content-Length guard on upload endpoint to avoid unnecessary buffering
         if request.method == "POST" and request.url.path == "/api/v1/uploads":
             content_length = request.headers.get("content-length")
@@ -75,20 +111,12 @@ def create_app() -> FastAPI:
                             ),
                         },
                     )
-                    response.headers["X-Request-ID"] = request_id
-                    response.headers["X-Content-Type-Options"] = "nosniff"
-                    response.headers["X-Frame-Options"] = "DENY"
-                    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-                    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+                    _apply_security_headers(response, request_id, request.url.path)
                     return response
 
         response = await call_next(request)
         duration_ms = round((time.perf_counter() - start) * 1000, 2)
-        response.headers["X-Request-ID"] = request_id
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        _apply_security_headers(response, request_id, request.url.path)
         logger.info(
             "HTTP request processed",
             extra={

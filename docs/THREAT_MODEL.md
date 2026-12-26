@@ -1,0 +1,11 @@
+# PrivacyLens — Threat Model (STRIDE Summary)
+
+| Threat Category | Attack Scenario | Mitigation in PrivacyLens | Residual Risk / Next Step |
+|---|---|---|---|
+| **Spoofing** | Attacker guesses user passwords or steals session tokens | Salted `scrypt` hashes, constant-time verify, opaque SHA-256 hashed DB sessions, `HttpOnly` + `SameSite=Lax` cookies, auth rate limit (`20/min`) | Enable `COOKIE_SECURE=true` behind HTTPS; add account lockout/CAPTCHA/MFA for public internet |
+| **Tampering** | Path traversal / Zip-Slip via crafted APK filename or ZIP entries | UUID storage names, sanitized filenames, `resolve_safe_storage_path`, metadata-only Zip-Slip check | Keep uploads outside public web root; scan archive entries before parsing |
+| **Repudiation** | Unlogged sensitive actions or untraceable request failures | Structured JSON logging with `X-Request-ID`, method, path, status, duration, and worker IDs | Forward logs to centralized immutable sink in production |
+| **Info Disclosure** | Stack traces, filesystem paths, DB/Redis creds leaked via API or subprocess | Safe exception handlers, stripped subprocess env (zero DB/Redis creds), no secrets committed to Git, `.env` gitignored | Ensure `COOKIE_SECURE=true` and TLS termination in prod |
+| **Denial of Service** | ZIP bombs, giant uploads, malformed DEX/AXML hanging worker | Early `Content-Length` `413`, streaming size cap, ZIP compression/entry limits, DEX count/size caps, `512m` mem / `1.0` CPU / `128` PIDs / `60s` timeout, rate limiting (`429`) | Add reverse-proxy limits and Redis-backed distributed rate limiting in multi-node prod |
+| **Elevation of Privilege** | Malicious APK exploits parser bug or accesses another user's watchlist | Non-root worker (`10001:10001`), `read_only`, `cap_drop: ALL`, `no-new-privileges`, `:ro` upload mount, `internal: true` network; strict `user_id` ownership check (`403`) on watchlists | Use gVisor/Kata/Firecracker microVMs for internet-facing hostile-binary parsing |
+| **Misleading Verdict** | False claim that an app is malicious from permissions, SDKs, or similar name | Neutral phrasing, `DEMO` vs real separation, withheld scores on missing/failed manifests, strict SDK prefix matching, explicit uncertainty notes | Keep methodology documented as heuristic prioritization, not malware proof |

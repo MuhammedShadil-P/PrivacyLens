@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     session_ttl_days: int = Field(default=7, ge=1, le=90)
     ai_api_key: str = ""  # Optional server-side AI provider key; never exposed to browser
     ai_model: str = ""
+    rate_limit_uploads_per_min: int = Field(default=15, ge=1, le=300)
+    rate_limit_auth_per_min: int = Field(default=20, ge=1, le=300)
+    rate_limit_assistant_per_min: int = Field(default=30, ge=1, le=300)
 
     database_url: str = Field(
         default="postgresql+psycopg://privacylens:change-me-local-dev-only@localhost:5432/privacylens"
