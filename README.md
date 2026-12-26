@@ -1,5 +1,7 @@
 # PrivacyLens
 
+[![PrivacyLens CI](https://github.com/MuhammedShadil-P/PrivacyLens/actions/workflows/ci.yml/badge.svg)](https://github.com/MuhammedShadil-P/PrivacyLens/actions/workflows/ci.yml)
+
 **Know what's inside your apps.**
 
 PrivacyLens is an Android privacy intelligence platform built to help everyday Android users, developers, and security researchers understand what Android apps declare they can access, why they might need those permissions, what static code & SDK indicators appear inside them, how their identity compares against reference records, how builds change over time, and how to export branded PDF reports or ask evidence-grounded questions.
