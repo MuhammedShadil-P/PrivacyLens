@@ -7,5 +7,5 @@
 - **Phase 4 (Done — `27c7bca`):** Bounded static DEX inspector, 21-SDK signature detector (sibling-namespace FP fixed), App Identity & Clone Watch.
 - **Phase 5 (Done — `e45c771`):** Comparison Studio (saved PostgreSQL diffs), Privacy Timeline (sequential diffs + Recharts), ReportLab PDF report export & Print view.
 - **Phase 6 (Done — `7e5fab9`):** Hybrid guest + registered accounts (`scrypt` + HttpOnly hashed sessions), ownership-enforced Watchlists, `/settings`, grounded **Ask PrivacyLens** fallback assistant.
-- **Phase 7 (Done):** Sliding-window rate limiting, `/api/*` CSP header, `SECURITY.md`, `THREAT_MODEL.md`, `API.md`, `TESTING.md`, `ROADMAP.md`, hardening tests.
-- **Phase 8 (Next — Optional Deployment Prep):** Production Render/Vercel blueprints, HTTPS `COOKIE_SECURE=true`, microVM worker sandboxing guide, optional LLM provider hookup behind `AI_API_KEY`, Playwright E2E suite.
+- **Phase 7 (Done — `39d98b9`):** Sliding-window rate limiting, `/api/*` CSP header, `SECURITY.md`, `THREAT_MODEL.md`, `API.md`, `TESTING.md`, `ROADMAP.md`, hardening tests.
+- **Phase 8 (Done):** Release & deployment preparation (`render.yaml`, `frontend/vercel.json`, `frontend/Dockerfile.prod`, `docs/DEPLOYMENT.md`, `LICENSE`, `CONTRIBUTING.md`). **Not deployed yet** — ready whenever you choose to connect Render & Vercel.
