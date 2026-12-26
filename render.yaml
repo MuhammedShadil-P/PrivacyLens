@@ -2,6 +2,7 @@
 services:
   - type: web
     name: privacylens-backend
+    plan: free
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
