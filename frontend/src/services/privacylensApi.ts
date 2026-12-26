@@ -199,3 +199,89 @@ export function getReportPdfUrl(analysisId: string): string {
   const base = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '');
   return `${base}/reports/${analysisId}/pdf`;
 }
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  display_name: string;
+  role: string;
+}
+
+export interface AuthSessionResponse {
+  authenticated: boolean;
+  user: AuthUser | null;
+}
+
+export async function fetchCurrentUser(): Promise<AuthSessionResponse> {
+  const { data } = await apiClient.get('/auth/me');
+  return data;
+}
+
+export async function loginUser(payload: { email: string; password: string }): Promise<AuthSessionResponse> {
+  const { data } = await apiClient.post('/auth/login', payload);
+  return data;
+}
+
+export async function registerUser(payload: {
+  email: string;
+  display_name: string;
+  password: string;
+}): Promise<AuthSessionResponse> {
+  const { data } = await apiClient.post('/auth/register', payload);
+  return data;
+}
+
+export async function logoutUser(): Promise<AuthSessionResponse> {
+  const { data } = await apiClient.post('/auth/logout');
+  return data;
+}
+
+export interface WatchlistEntry {
+  id: string;
+  application_id: string;
+  app_name: string;
+  package_name: string;
+  is_demo: boolean;
+  notify_on_permission_change: boolean;
+  created_at: string;
+}
+
+export async function fetchWatchlists(): Promise<{ total: number; items: WatchlistEntry[] }> {
+  const { data } = await apiClient.get('/watchlists');
+  return data;
+}
+
+export async function addWatchlistEntry(applicationId: string): Promise<{ id: string }> {
+  const { data } = await apiClient.post('/watchlists', { application_id: applicationId });
+  return data;
+}
+
+export async function deleteWatchlistEntry(watchlistId: string): Promise<void> {
+  await apiClient.delete(`/watchlists/${watchlistId}`);
+}
+
+export interface AssistantResponse {
+  analysis_id: string;
+  app_label: string;
+  is_demo: boolean;
+  mode: string;
+  mode_label: string;
+  question: string;
+  answer: string;
+  citations: string[];
+  uncertainty_note: string;
+  suggested_questions: string[];
+}
+
+export async function fetchAssistantSuggestions(): Promise<{ questions: string[] }> {
+  const { data } = await apiClient.get('/assistant/suggestions');
+  return data;
+}
+
+export async function askPrivacyLens(payload: {
+  analysis_id: string;
+  question: string;
+}): Promise<AssistantResponse> {
+  const { data } = await apiClient.post('/assistant/ask', payload);
+  return data;
+}

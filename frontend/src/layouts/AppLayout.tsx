@@ -10,7 +10,9 @@ import {
   LayoutDashboard,
   Menu,
   Search,
+  Settings as SettingsIcon,
   ShieldCheck,
+  Sparkles,
   Upload,
   X,
 } from 'lucide-react';
@@ -29,7 +31,9 @@ const NAV_ITEMS = [
   { to: '/identity', label: 'Identity Watch', icon: Fingerprint },
   { to: '/compare', label: 'Compare', icon: GitCompareArrows },
   { to: '/timeline', label: 'Timeline', icon: History },
+  { to: '/assistant', label: 'Ask AI', icon: Sparkles },
   { to: '/reports', label: 'Reports', icon: FileText },
+  { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ];
 
 export function AppLayout({ children }: { children: ReactNode }) {
@@ -70,11 +74,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
           <div className="rounded-xl border border-violet-500/20 bg-accent-soft/60 p-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-violet-700 dark:text-violet-300">
               <ShieldCheck className="h-3.5 w-3.5" />
-              Phase 5 Reports &amp; Diffs
+              Phase 6 Complete
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-              Comparison Studio, Privacy Timeline &amp; PDF exports atop the isolated static
-              analyzer.
+              Hybrid accounts, watchlists, settings &amp; grounded Ask PrivacyLens assistant.
             </p>
           </div>
           <div className="flex items-center justify-between gap-2">

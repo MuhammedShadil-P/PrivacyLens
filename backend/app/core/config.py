@@ -19,8 +19,8 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "PrivacyLens"
-    app_version: str = "0.5.0"
-    app_phase: str = "phase-5"
+    app_version: str = "0.6.0"
+    app_phase: str = "phase-6"
     environment: str = "development"
     log_level: str = "INFO"
     demo_mode_enabled: bool = True
@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     analyzer_worker_gid: int = 10001
     queue_backend: str = "db"  # "celery" (Redis + Celery in Docker) or "db" (tests/local)
     redis_url: str = "redis://redis:6379/0"
+    cookie_secure: bool = False  # Set True in HTTPS production deployments
+    session_ttl_days: int = Field(default=7, ge=1, le=90)
+    ai_api_key: str = ""  # Optional server-side AI provider key; never exposed to browser
+    ai_model: str = ""
 
     database_url: str = Field(
         default="postgresql+psycopg://privacylens:change-me-local-dev-only@localhost:5432/privacylens"

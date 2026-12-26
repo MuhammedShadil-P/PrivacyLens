@@ -30,8 +30,9 @@ def get_health(
         environment=settings.environment,
         analysis_engine_available=True,
         analysis_engine_note=(
-            "Phase 5 active: isolated static APK analyzer + Privacy Intelligence + DEX/SDK/Identity "
-            "+ Comparison Studio, Privacy Timeline, and PDF report export."
+            "Phase 6 active: full PrivacyLens pipeline — static APK analyzer, Privacy Intelligence, "
+            "DEX/SDK/Identity, Comparison Studio, Privacy Timeline, PDF reports, hybrid accounts, "
+            "watchlists, and Ask PrivacyLens grounded assistant."
         ),
         database=DatabaseStatus(
             status="connected" if db_ok else "error",

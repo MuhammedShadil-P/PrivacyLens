@@ -18,6 +18,7 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
 import {
   CartesianGrid,
@@ -131,6 +132,12 @@ export function ReportDetailPage() {
         </Link>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           <ExperienceModeToggle />
+          <Link to={`/assistant?analysis=${report.id}`}>
+            <Button variant="outline" size="sm">
+              <Sparkles className="h-3.5 w-3.5" />
+              Ask AI
+            </Button>
+          </Link>
           <Link to={`/compare?a=${report.id}`}>
             <Button variant="outline" size="sm">
               <GitCompareArrows className="h-3.5 w-3.5" />

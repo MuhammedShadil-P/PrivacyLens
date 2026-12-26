@@ -34,6 +34,15 @@ const ComparisonStudioPage = lazy(() =>
 const TimelinePage = lazy(() =>
   import('@/pages/TimelinePage').then((m) => ({ default: m.TimelinePage }))
 );
+const AuthPage = lazy(() =>
+  import('@/pages/AuthPage').then((m) => ({ default: m.AuthPage }))
+);
+const AssistantPage = lazy(() =>
+  import('@/pages/AssistantPage').then((m) => ({ default: m.AssistantPage }))
+);
+const SettingsPage = lazy(() =>
+  import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
 const SampleReportsPage = lazy(() =>
   import('@/pages/SampleReportsPage').then((m) => ({ default: m.SampleReportsPage }))
 );
@@ -140,6 +149,30 @@ export function App() {
                   element={
                     <AppLayout>
                       <TimelinePage />
+                    </AppLayout>
+                  }
+                />
+                <Route
+                  path="/assistant"
+                  element={
+                    <AppLayout>
+                      <AssistantPage />
+                    </AppLayout>
+                  }
+                />
+                <Route
+                  path="/settings"
+                  element={
+                    <AppLayout>
+                      <SettingsPage />
+                    </AppLayout>
+                  }
+                />
+                <Route
+                  path="/login"
+                  element={
+                    <AppLayout>
+                      <AuthPage />
                     </AppLayout>
                   }
                 />
