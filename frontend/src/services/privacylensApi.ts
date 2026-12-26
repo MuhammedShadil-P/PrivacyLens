@@ -6,6 +6,7 @@ import type {
   AnalysisListResponse,
   AnalysisStatusResponse,
   ApplicationListResponse,
+  ComparisonDiffPayload,
   ExperienceMode,
   HealthResponse,
   IdentityComparisonPayload,
@@ -13,8 +14,11 @@ import type {
   PermissionCatalogResponse,
   PlayUrlInspectResponse,
   SDKCatalogItem,
+  SavedComparisonSummary,
   SettingsResponse,
   ThemeMode,
+  TimelinePackageDetail,
+  TimelinePackageSummary,
 } from '@/types/api';
 
 export async function fetchHealth(): Promise<HealthResponse> {
@@ -150,4 +154,48 @@ export async function compareAppIdentity(payload: {
 }> {
   const { data } = await apiClient.post('/identity/compare', payload);
   return data;
+}
+
+export async function createComparison(payload: {
+  analysis_a_id: string;
+  analysis_b_id: string;
+  label?: string;
+}): Promise<{ id: string; label: string; is_demo: boolean; created_at: string; diff: ComparisonDiffPayload }> {
+  const { data } = await apiClient.post('/comparisons', payload);
+  return data;
+}
+
+export async function fetchComparisons(): Promise<{ total: number; items: SavedComparisonSummary[] }> {
+  const { data } = await apiClient.get('/comparisons');
+  return data;
+}
+
+export async function fetchComparisonById(
+  comparisonId: string
+): Promise<{ id: string; label: string; is_demo: boolean; created_at: string; diff: ComparisonDiffPayload }> {
+  const { data } = await apiClient.get(`/comparisons/${comparisonId}`);
+  return data;
+}
+
+export async function deleteComparison(comparisonId: string): Promise<void> {
+  await apiClient.delete(`/comparisons/${comparisonId}`);
+}
+
+export async function fetchTimelinePackages(): Promise<{
+  total: number;
+  items: TimelinePackageSummary[];
+  note: string;
+}> {
+  const { data } = await apiClient.get('/timeline');
+  return data;
+}
+
+export async function fetchPackageTimeline(packageName: string): Promise<TimelinePackageDetail> {
+  const { data } = await apiClient.get(`/timeline/${encodeURIComponent(packageName)}`);
+  return data;
+}
+
+export function getReportPdfUrl(analysisId: string): string {
+  const base = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '');
+  return `${base}/reports/${analysisId}/pdf`;
 }

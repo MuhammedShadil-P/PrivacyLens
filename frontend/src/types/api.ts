@@ -301,6 +301,105 @@ export interface SDKCatalogItem {
   doc_url: string;
 }
 
+export interface ComparisonDiffPayload {
+  comparison_type: string;
+  involves_demo: boolean;
+  analysis_a: {
+    id: string;
+    label: string;
+    package_name: string | null;
+    version_name: string | null;
+    is_demo: boolean;
+    status: string;
+    permissions_count: number;
+    sdks_count: number;
+    dex_evidence_count: number;
+    score: number | null;
+    risk_level: string | null;
+    confidence_score: number | null;
+  };
+  analysis_b: {
+    id: string;
+    label: string;
+    package_name: string | null;
+    version_name: string | null;
+    is_demo: boolean;
+    status: string;
+    permissions_count: number;
+    sdks_count: number;
+    dex_evidence_count: number;
+    score: number | null;
+    risk_level: string | null;
+    confidence_score: number | null;
+  };
+  score_delta: number | null;
+  confidence_delta: number | null;
+  metadata_changes: Array<{
+    key: string;
+    label: string;
+    a: string | number | null;
+    b: string | number | null;
+    changed: boolean;
+  }>;
+  permissions: { added: string[]; removed: string[]; unchanged: string[] };
+  sdks: { added: string[]; removed: string[]; unchanged: string[] };
+  code_evidence: { added: string[]; removed: string[]; unchanged: string[] };
+  certificates: {
+    status: string;
+    fingerprints_a: string[];
+    fingerprints_b: string[];
+    note: string;
+  };
+  note: string;
+}
+
+export interface SavedComparisonSummary {
+  id: string;
+  label: string;
+  analysis_a_id: string;
+  analysis_b_id: string;
+  is_demo: boolean;
+  created_at: string;
+  score_delta: number | null;
+  added_permissions_count: number;
+  removed_permissions_count: number;
+}
+
+export interface TimelinePackageSummary {
+  package_name: string;
+  app_label: string;
+  is_demo: boolean;
+  builds_count: number;
+  demo_versions_count: number;
+  latest_analyzed_at: string | null;
+  latest_score: number | null;
+}
+
+export interface TimelinePackageDetail {
+  package_name: string;
+  app_label: string;
+  is_demo: boolean;
+  builds: Array<{
+    analysis_id: string;
+    analyzed_at: string;
+    version_name: string | null;
+    version_code: number | null;
+    sha256_hash: string | null;
+    permissions_count: number;
+    risk_score: number | null;
+    risk_level: string | null;
+    is_demo: boolean;
+    diff_from_previous: {
+      added_permissions: string[];
+      removed_permissions: string[];
+      sha256_changed: boolean;
+      certificate_changed: boolean;
+    } | null;
+  }>;
+  demo_version_history: VersionHistoryItem[];
+  note: string;
+}
+
 export interface VersionHistoryItem {
   id: string;
   version_name: string;

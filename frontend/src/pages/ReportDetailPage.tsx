@@ -6,12 +6,15 @@ import {
   ArrowLeft,
   Blocks,
   CheckCircle2,
+  Download,
   FileCode2,
   Fingerprint,
+  GitCompareArrows,
   History,
   KeyRound,
   Layers,
   Loader2,
+  Printer,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
@@ -27,7 +30,7 @@ import {
 } from 'recharts';
 import { useAnalysisDetail } from '@/hooks/usePrivacyLens';
 import { useExperienceMode } from '@/hooks/useExperienceMode';
-import { retryAnalysis } from '@/services/privacylensApi';
+import { getReportPdfUrl, retryAnalysis } from '@/services/privacylensApi';
 import { extractApiErrorMessage } from '@/services/apiClient';
 import { DemoBadge } from '@/components/shared/DemoBadge';
 import { ErrorBanner } from '@/components/shared/ErrorBanner';
@@ -126,8 +129,24 @@ export function ReportDetailPage() {
             Back to Reports
           </Button>
         </Link>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
           <ExperienceModeToggle />
+          <Link to={`/compare?a=${report.id}`}>
+            <Button variant="outline" size="sm">
+              <GitCompareArrows className="h-3.5 w-3.5" />
+              Compare
+            </Button>
+          </Link>
+          <Button variant="outline" size="sm" onClick={() => window.print()}>
+            <Printer className="h-3.5 w-3.5" />
+            Print
+          </Button>
+          <a href={getReportPdfUrl(report.id)} download>
+            <Button size="sm">
+              <Download className="h-3.5 w-3.5" />
+              Download PDF
+            </Button>
+          </a>
           {isReal && !isRunning && report.apk_file_id && (
             <Button
               variant="outline"

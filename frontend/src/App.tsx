@@ -28,6 +28,12 @@ const SDKIntelligencePage = lazy(() =>
 const IdentityWatchPage = lazy(() =>
   import('@/pages/IdentityWatchPage').then((m) => ({ default: m.IdentityWatchPage }))
 );
+const ComparisonStudioPage = lazy(() =>
+  import('@/pages/ComparisonStudioPage').then((m) => ({ default: m.ComparisonStudioPage }))
+);
+const TimelinePage = lazy(() =>
+  import('@/pages/TimelinePage').then((m) => ({ default: m.TimelinePage }))
+);
 const SampleReportsPage = lazy(() =>
   import('@/pages/SampleReportsPage').then((m) => ({ default: m.SampleReportsPage }))
 );
@@ -118,6 +124,22 @@ export function App() {
                   element={
                     <AppLayout>
                       <IdentityWatchPage />
+                    </AppLayout>
+                  }
+                />
+                <Route
+                  path="/compare"
+                  element={
+                    <AppLayout>
+                      <ComparisonStudioPage />
+                    </AppLayout>
+                  }
+                />
+                <Route
+                  path="/timeline"
+                  element={
+                    <AppLayout>
+                      <TimelinePage />
                     </AppLayout>
                   }
                 />

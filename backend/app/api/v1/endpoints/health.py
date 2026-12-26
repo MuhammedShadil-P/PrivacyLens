@@ -30,8 +30,8 @@ def get_health(
         environment=settings.environment,
         analysis_engine_available=True,
         analysis_engine_note=(
-            "Phase 4 active: isolated static APK analyzer + Privacy Intelligence + "
-            "DEX static inspection, SDK detection, and App Identity & Clone Watch."
+            "Phase 5 active: isolated static APK analyzer + Privacy Intelligence + DEX/SDK/Identity "
+            "+ Comparison Studio, Privacy Timeline, and PDF report export."
         ),
         database=DatabaseStatus(
             status="connected" if db_ok else "error",

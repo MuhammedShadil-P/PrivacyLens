@@ -39,11 +39,11 @@ def get_platform_settings(db: Session, settings: Settings) -> SettingsResponse:
         max_upload_size_mb=settings.max_upload_size_mb,
         allowed_extensions=list(ALLOWED_EXTENSIONS),
         queue_backend=settings.queue_backend,
-        analysis_engine_status="active_phase_4",
+        analysis_engine_status="active_phase_5",
         analysis_engine_message=(
-            "Phase 4 active: isolated static APK analyzer, Privacy Intelligence, "
-            "DEX inspection, SDK signature detection, and App Identity & Clone Watch. "
-            "Comparison Studio, PDF reports, and AI explanations are planned for Phases 5–6."
+            "Phase 5 active: isolated static APK analyzer, Privacy Intelligence, DEX/SDK/Identity, "
+            "Comparison Studio, Privacy Timeline, and PDF report export. Accounts expansion and "
+            "Ask PrivacyLens AI are scheduled for Phase 6."
         ),
     )
 

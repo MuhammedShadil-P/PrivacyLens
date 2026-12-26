@@ -9,7 +9,7 @@ def test_root_endpoint(client: TestClient) -> None:
     body = response.json()
     assert body["service"] == "PrivacyLens"
     assert body["tagline"] == "Know what's inside your apps."
-    assert body["phase"] == "phase-4"
+    assert body["phase"] == "phase-5"
 
 
 def test_health_endpoint(client: TestClient) -> None:

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import analyses, apps, health, permissions, security_intel, settings, uploads
+from app.api.v1.endpoints import analyses, apps, health, permissions, phase5, security_intel, settings, uploads
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -10,5 +10,6 @@ api_router.include_router(apps.router)
 api_router.include_router(analyses.router)
 api_router.include_router(permissions.router)
 api_router.include_router(security_intel.router)
+api_router.include_router(phase5.router)
 api_router.include_router(uploads.router)
 api_router.include_router(settings.router)

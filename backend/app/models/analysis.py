@@ -285,3 +285,19 @@ class Report(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     storage_key: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
 
     analysis_job: Mapped["AnalysisJob"] = relationship(back_populates="report")
+
+
+class Comparison(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Saved side-by-side comparison between two analyses (Phase 5)."""
+
+    __tablename__ = "comparisons"
+
+    analysis_a_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("analysis_jobs.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    analysis_b_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("analysis_jobs.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    label: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    summary_json: Mapped[str] = mapped_column(Text, nullable=False)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
