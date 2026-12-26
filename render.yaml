@@ -1,4 +1,10 @@
-# Render Blueprint for PrivacyLens (DO NOT commit secrets; set values in Render dashboard).
+# Render Blueprint for PrivacyLens — $0/mo Free Tier Setup (DO NOT commit secrets).
+# Note: Render background workers require a paid Starter plan ($7/mo), so this Blueprint
+# deploys the free FastAPI backend + free PostgreSQL database only (all DEMO reports,
+# permission library, SDK catalog, Identity Watch, Comparison Studio, Timeline, PDF export,
+# accounts, watchlists, and grounded Ask PrivacyLens work live).
+# For real isolated APK parsing, run the full 5-service stack locally via Docker Compose
+# or add a paid worker + S3-compatible shared storage later.
 services:
   - type: web
     name: privacylens-backend
@@ -19,59 +25,21 @@ services:
       - key: DEMO_MODE_ENABLED
         value: "true"
       - key: AUTO_ANALYZE_ON_UPLOAD
-        value: "true"
+        value: "false"
       - key: QUEUE_BACKEND
-        value: celery
+        value: db
       - key: MAX_UPLOAD_SIZE_MB
-        value: "50"
+        value: "25"
       - key: UPLOAD_DIR
         value: /app/uploads
       - key: CORS_ORIGINS
-        sync: false  # Set to your Vercel frontend origin, e.g. https://privacylens.vercel.app
+        sync: false  # Set to your exact Vercel frontend origin, e.g. https://privacy-lens.vercel.app
       - key: DATABASE_URL
         fromDatabase:
           name: privacylens-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: redis
-          name: privacylens-redis
           property: connectionString
       - key: AI_API_KEY
         sync: false  # Optional; leave blank to use grounded local fallback engine
-
-  - type: worker
-    name: privacylens-analyzer-worker
-    runtime: docker
-    dockerfilePath: ./backend/Dockerfile.worker
-    dockerContext: ./backend
-    dockerCommand: celery -A app.workers.celery_app worker --loglevel=info --concurrency=1 --without-gossip --without-mingle --without-heartbeat
-    envVars:
-      - key: LOG_LEVEL
-        value: INFO
-      - key: MAX_UPLOAD_SIZE_MB
-        value: "50"
-      - key: ANALYZER_TIMEOUT_SECONDS
-        value: "60"
-      - key: ANALYZER_MAX_MEMORY_MB
-        value: "450"
-      - key: UPLOAD_DIR
-        value: /app/uploads
-      - key: DATABASE_URL
-        fromDatabase:
-          name: privacylens-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: redis
-          name: privacylens-redis
-          property: connectionString
-
-  - type: redis
-    name: privacylens-redis
-    plan: free
-    maxmemoryPolicy: allkeys-lru
-    ipAllowList: []
 
 databases:
   - name: privacylens-db
