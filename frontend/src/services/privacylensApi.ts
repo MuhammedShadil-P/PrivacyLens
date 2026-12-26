@@ -6,7 +6,9 @@ import type {
   AnalysisListResponse,
   AnalysisStatusResponse,
   ApplicationListResponse,
+  ExperienceMode,
   HealthResponse,
+  PermissionCatalogResponse,
   PlayUrlInspectResponse,
   SettingsResponse,
   ThemeMode,
@@ -89,8 +91,17 @@ export async function fetchSettings(): Promise<SettingsResponse> {
   return data;
 }
 
+export async function fetchPermissionCatalog(params?: {
+  category?: string;
+  q?: string;
+}): Promise<PermissionCatalogResponse> {
+  const { data } = await apiClient.get<PermissionCatalogResponse>('/permissions', { params });
+  return data;
+}
+
 export async function updateSettings(payload: {
   theme_mode?: ThemeMode;
+  experience_mode?: ExperienceMode;
   notifications_enabled?: boolean;
 }): Promise<SettingsResponse> {
   const { data } = await apiClient.patch<SettingsResponse>('/settings', payload);

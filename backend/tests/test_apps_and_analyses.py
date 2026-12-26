@@ -7,7 +7,7 @@ def test_list_apps_returns_demo_records(client: TestClient) -> None:
     response = client.get("/api/v1/apps")
     assert response.status_code == 200
     body = response.json()
-    assert body["total"] == 4
+    assert body["total"] == 7
     assert all(item["is_demo"] is True for item in body["items"])
     assert "DEMO" in body["demo_notice"]
 
@@ -54,7 +54,7 @@ def test_list_and_get_analysis_detail(client: TestClient) -> None:
     response = client.get("/api/v1/analyses")
     assert response.status_code == 200
     body = response.json()
-    assert body["total"] == 4
+    assert body["total"] == 7
     assert all(item["is_demo"] is True for item in body["items"])
 
     first_id = body["items"][0]["id"]

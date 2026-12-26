@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { ThemeToggle } from '@/components/navigation/ThemeToggle';
+import { ExperienceModeToggle } from '@/components/navigation/ExperienceModeToggle';
 import { Button } from '@/components/ui/Button';
 
 export function MarketingLayout({ children }: { children: ReactNode }) {
@@ -30,6 +31,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
           </nav>
 
           <div className="flex items-center gap-2.5">
+            <ExperienceModeToggle className="hidden sm:inline-flex" />
             <ThemeToggle />
             <Link to="/dashboard">
               <Button size="sm">
@@ -48,8 +50,8 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
           <div className="space-y-2">
             <BrandLogo size="sm" />
             <p className="text-xs text-muted-foreground">
-              Know what&apos;s inside your apps. Phase 1 foundation — no real APK execution or
-              unverified risk claims.
+              Know what&apos;s inside your apps. Phase 3 static intelligence — no APK execution or
+              unverified malware claims.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-5 text-xs font-medium text-muted-foreground">

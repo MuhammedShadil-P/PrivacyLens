@@ -8,5 +8,7 @@ psycopg[binary]==3.2.3
 python-multipart==0.0.20
 androguard==4.1.4
 asn1crypto==1.5.1
+celery==5.4.0
+redis==6.4.0
 pytest==8.3.4
 httpx==0.28.1

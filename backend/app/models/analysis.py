@@ -77,6 +77,7 @@ class AnalysisResult(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     limitations_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     application_flags_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     application_metadata_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    intelligence_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     analysis_job: Mapped["AnalysisJob"] = relationship(back_populates="result")
@@ -119,6 +120,10 @@ class DeclaredPermission(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     occurrence_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     max_sdk_version: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     extraction_status: Mapped[str] = mapped_column(String(24), default="extracted", nullable=False)
+    sensitivity_tier: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
+    purpose_match_status: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    purpose_reasoning: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    purpose_confidence: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
 
     analysis_result: Mapped["AnalysisResult"] = relationship(back_populates="permissions")
 
@@ -166,17 +171,23 @@ class APKCertificate(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class RiskAssessment(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Explainable privacy risk summary (DEMO only until Phase 3)."""
+    """Explainable privacy risk summary (deterministic Phase 3 engine or DEMO fixture)."""
 
     __tablename__ = "risk_assessments"
 
     analysis_result_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("analysis_results.id", ondelete="CASCADE"), unique=True, nullable=False
     )
-    score: Mapped[float] = mapped_column(Float, nullable=False)
-    risk_level: Mapped[str] = mapped_column(String(24), index=True, nullable=False)
-    methodology_version: Mapped[str] = mapped_column(String(32), default="demo-v0", nullable=False)
+    score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    risk_level: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
+    methodology_version: Mapped[str] = mapped_column(String(32), default="privacy-intel-v1", nullable=False)
     rationale: Mapped[str] = mapped_column(Text, nullable=False)
+    confidence_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    confidence_level: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    evidence_coverage_pct: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    breakdown_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    relationships_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    missing_evidence_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     analysis_result: Mapped["AnalysisResult"] = relationship(back_populates="risk_assessment")

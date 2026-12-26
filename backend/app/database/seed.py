@@ -1,6 +1,7 @@
 """Idempotent seed script inserting clearly labeled DEMO records for Phase 1."""
 
 from datetime import datetime, timedelta, timezone
+import json
 import logging
 
 from sqlalchemy import select
@@ -8,6 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.core.logging import configure_logging
 from app.database.session import SessionLocal
+from app.intelligence.explanations import build_dual_mode_explanations
+from app.intelligence.risk_engine import evaluate_privacy_intelligence
 from app.models import (
     AnalysisJob,
     AnalysisResult,
@@ -29,6 +32,92 @@ DEMO_DISCLAIMER = (
 )
 
 DEMO_APPS = [
+    {
+        "package_name": "com.demo.simplecalculator",
+        "name": "Simple Calculator (DEMO)",
+        "developer_name": "Numera Labs (DEMO)",
+        "category": "Calculator",
+        "description": "Illustrative basic calculator demonstrating an unexpected contacts permission declaration for human review.",
+        "play_store_url": "https://play.google.com/store/apps/details?id=com.demo.simplecalculator",
+        "icon_accent": "rose",
+        "version_name": "1.1.0",
+        "version_code": 110,
+        "min_sdk": 24,
+        "target_sdk": 34,
+        "risk_score": 52.0,
+        "risk_level": "review_recommended",
+        "summary": "DEMO sample illustrating why a basic calculator declaring READ_CONTACTS warrants closer review (not proof of malice).",
+        "rationale": "Illustrative example generated with Phase 3 rule engine against a Calculator category context.",
+        "days_ago": 1,
+        "permissions": [
+            ("android.permission.VIBRATE", "Other special capabilities", "normal", "Provides subtle haptic feedback on button taps.", False),
+            ("android.permission.READ_CONTACTS", "Contacts", "dangerous", "Reads saved contacts — unusual for a basic calculator.", True),
+            ("android.permission.INTERNET", "Network", "normal", "Opens network connections.", False),
+        ],
+        "sdks": [],
+        "versions": [
+            ("1.0.0", 100, "Offline calculator baseline (DEMO)", 1, 2.0),
+            ("1.1.0", 110, "Added illustrative unexpected contacts declaration (DEMO)", 3, 52.0),
+        ],
+    },
+    {
+        "package_name": "com.demo.photoeditor",
+        "name": "Photo Editor (DEMO)",
+        "developer_name": "LumenCraft Studio (DEMO)",
+        "category": "Photography",
+        "description": "Illustrative photo editing and camera filter application demonstrating potentially relevant camera and media permissions.",
+        "play_store_url": "https://play.google.com/store/apps/details?id=com.demo.photoeditor",
+        "icon_accent": "violet",
+        "version_name": "3.2.0",
+        "version_code": 320,
+        "min_sdk": 26,
+        "target_sdk": 34,
+        "risk_score": 28.0,
+        "risk_level": "informational",
+        "summary": "DEMO sample showing how camera and photo library access align naturally with a Photography editor.",
+        "rationale": "Illustrative example generated with Phase 3 rule engine against a Photography category context.",
+        "days_ago": 2,
+        "permissions": [
+            ("android.permission.CAMERA", "Camera", "dangerous", "Takes photos directly inside the editor.", True),
+            ("android.permission.READ_MEDIA_IMAGES", "Storage and media", "dangerous", "Opens photos from your gallery for editing.", False),
+            ("android.permission.WRITE_EXTERNAL_STORAGE", "Storage and media", "dangerous", "Saves edited images on older Android versions.", False),
+        ],
+        "sdks": [],
+        "versions": [
+            ("3.0.0", 300, "Core editor release (DEMO)", 2, 16.0),
+            ("3.2.0", 320, "Added Android 13 media permission (DEMO)", 3, 28.0),
+        ],
+    },
+    {
+        "package_name": "com.demo.navigationapp",
+        "name": "Navigation Application (DEMO)",
+        "developer_name": "WayFinder Maps (DEMO)",
+        "category": "Navigation",
+        "description": "Illustrative turn-by-turn GPS maps and navigation app demonstrating relevant location and foreground service declarations.",
+        "play_store_url": "https://play.google.com/store/apps/details?id=com.demo.navigationapp",
+        "icon_accent": "emerald",
+        "version_name": "5.4.0",
+        "version_code": 540,
+        "min_sdk": 26,
+        "target_sdk": 34,
+        "risk_score": 38.0,
+        "risk_level": "review_recommended",
+        "summary": "DEMO sample showing how precise location aligns with Navigation while remaining high-sensitivity.",
+        "rationale": "Illustrative example generated with Phase 3 rule engine against a Navigation category context.",
+        "days_ago": 2,
+        "permissions": [
+            ("android.permission.ACCESS_FINE_LOCATION", "Location", "dangerous", "Provides exact GPS position for turn-by-turn directions.", True),
+            ("android.permission.ACCESS_COARSE_LOCATION", "Location", "dangerous", "Provides approximate location for map centering.", False),
+            ("android.permission.FOREGROUND_SERVICE", "Other special capabilities", "normal", "Keeps active navigation alerts running.", False),
+            ("android.permission.POST_NOTIFICATIONS", "Notifications", "dangerous", "Displays turn-by-turn guidance alerts.", False),
+            ("android.permission.INTERNET", "Network", "normal", "Loads map tiles and live traffic data.", False),
+        ],
+        "sdks": [],
+        "versions": [
+            ("5.1.0", 510, "Maps baseline (DEMO)", 4, 24.0),
+            ("5.4.0", 540, "Added Android 13 notifications declaration (DEMO)", 5, 38.0),
+        ],
+    },
     {
         "package_name": "com.demo.weatherflow",
         "name": "WeatherFlow Demo",
@@ -227,24 +316,41 @@ def seed_database(db: Session) -> dict[str, int]:
         permissions = item["permissions"]
         sdks = item["sdks"]
         sensitive_count = sum(1 for p in permissions if p[4])
+        perm_names = [p[0] for p in permissions]
+        intel = evaluate_privacy_intelligence(
+            declared_permissions=perm_names,
+            manifest_present=True,
+            app_category=item["category"],
+            app_description=item["description"],
+            has_certificate_metadata=True,
+            has_version_metadata=True,
+        )
+        intel_dict = intel.to_dict()
+        intel_dict["explanations"] = build_dual_mode_explanations(intel, app_label=item["name"])
+        enriched_map = {e.permission_name: e for e in intel.enriched_permissions}
 
         result = AnalysisResult(
             analysis_job_id=job.id,
+            package_name=item["package_name"],
+            app_label=item["name"],
             version_name=item["version_name"],
             version_code=item["version_code"],
             min_sdk=item["min_sdk"],
             target_sdk=item["target_sdk"],
+            manifest_present=True,
             summary=item["summary"],
             disclaimer=DEMO_DISCLAIMER,
             total_permissions=len(permissions),
             sensitive_permissions=sensitive_count,
             detected_sdks_count=len(sdks),
+            intelligence_json=json.dumps(intel_dict),
             is_demo=True,
         )
         db.add(result)
         db.flush()
 
         for perm_name, category, level, explanation, is_sensitive in permissions:
+            enriched = enriched_map.get(perm_name)
             db.add(
                 DeclaredPermission(
                     analysis_result_id=result.id,
@@ -253,16 +359,26 @@ def seed_database(db: Session) -> dict[str, int]:
                     protection_level=level,
                     plain_explanation=explanation,
                     is_sensitive=is_sensitive,
+                    sensitivity_tier=enriched.knowledge.sensitivity_tier if enriched else "unknown",
+                    purpose_match_status=enriched.purpose_match.status if enriched else "insufficient_context",
+                    purpose_reasoning=enriched.purpose_match.reasoning if enriched else None,
+                    purpose_confidence=enriched.purpose_match.confidence if enriched else "low",
                 )
             )
 
         db.add(
             RiskAssessment(
                 analysis_result_id=result.id,
-                score=item["risk_score"],
-                risk_level=item["risk_level"],
-                methodology_version="demo-v0",
-                rationale=item["rationale"],
+                score=intel.score,
+                risk_level=intel.status,
+                methodology_version=intel.methodology_version,
+                rationale=intel.scoring_note,
+                confidence_score=intel.confidence_score,
+                confidence_level=intel.confidence_level,
+                evidence_coverage_pct=intel.evidence_coverage_pct,
+                breakdown_json=json.dumps([b.to_dict() for b in intel.breakdown]),
+                relationships_json=json.dumps([r.to_dict() for r in intel.relationships]),
+                missing_evidence_json=json.dumps(intel.missing_evidence),
                 is_demo=True,
             )
         )

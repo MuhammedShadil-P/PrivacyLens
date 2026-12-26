@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings, get_settings
 from app.database.session import get_db
 from app.schemas.analysis import (
     AnalysisDetailResponse,
@@ -15,6 +16,7 @@ from app.schemas.analysis import (
 from app.services.analysis_service import (
     enqueue_analysis_job,
     get_analysis_detail,
+    get_analysis_intelligence,
     get_analysis_metadata,
     get_analysis_permissions,
     get_analysis_status,
@@ -39,8 +41,9 @@ def get_analyses(
 def start_analysis(
     payload: StartAnalysisRequest,
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> AnalysisStatusResponse:
-    return enqueue_analysis_job(db=db, apk_file_id=payload.apk_file_id)
+    return enqueue_analysis_job(db=db, apk_file_id=payload.apk_file_id, settings=settings)
 
 
 @router.get("/{analysis_id}/status", response_model=AnalysisStatusResponse)
@@ -52,8 +55,12 @@ def read_analysis_status(analysis_id: str, db: Session = Depends(get_db)) -> Ana
 
 
 @router.post("/{analysis_id}/retry", response_model=AnalysisStatusResponse, status_code=status.HTTP_202_ACCEPTED)
-def post_retry_analysis(analysis_id: str, db: Session = Depends(get_db)) -> AnalysisStatusResponse:
-    return retry_analysis_job(db=db, analysis_id=analysis_id)
+def post_retry_analysis(
+    analysis_id: str,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> AnalysisStatusResponse:
+    return retry_analysis_job(db=db, analysis_id=analysis_id, settings=settings)
 
 
 @router.get("/{analysis_id}/permissions", response_model=AnalysisPermissionsResponse)
@@ -73,6 +80,14 @@ def read_analysis_metadata(
     db: Session = Depends(get_db),
 ) -> AnalysisMetadataResponse:
     result = get_analysis_metadata(db=db, analysis_id=analysis_id)
+    if not result:
+        raise HTTPException(status_code=404, detail="Analysis record not found.")
+    return result
+
+
+@router.get("/{analysis_id}/intelligence")
+def read_analysis_intelligence(analysis_id: str, db: Session = Depends(get_db)) -> dict:
+    result = get_analysis_intelligence(db=db, analysis_id=analysis_id)
     if not result:
         raise HTTPException(status_code=404, detail="Analysis record not found.")
     return result

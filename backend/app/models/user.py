@@ -55,6 +55,7 @@ class UserPreference(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         String(64), unique=True, index=True, nullable=False, default="default"
     )
     theme_mode: Mapped[str] = mapped_column(String(16), default="system", nullable=False)
+    experience_mode: Mapped[str] = mapped_column(String(16), default="simple", nullable=False)
     demo_mode_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     notifications_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 

@@ -1,4 +1,5 @@
 export type ThemeMode = 'light' | 'dark' | 'system';
+export type ExperienceMode = 'simple' | 'advanced';
 
 export interface DatabaseStatus {
   status: string;
@@ -102,6 +103,10 @@ export interface DeclaredPermission {
   protection_level: string | null;
   plain_explanation: string | null;
   is_sensitive: boolean | null;
+  sensitivity_tier: string | null;
+  purpose_match_status: string | null;
+  purpose_reasoning: string | null;
+  purpose_confidence: string | null;
   source: string;
   source_element: string | null;
   occurrence_count: number;
@@ -109,12 +114,98 @@ export interface DeclaredPermission {
   extraction_status: string;
 }
 
+export interface RiskBreakdownFactor {
+  factor: string;
+  label: string;
+  points: number;
+  max_points: number;
+  explanation: string;
+}
+
+export interface RelationshipFinding {
+  id: string;
+  title: string;
+  permissions: string[];
+  severity: string;
+  explanation: string;
+}
+
 export interface RiskAssessment {
-  score: number;
+  score: number | null;
   risk_level: string;
   methodology_version: string;
   rationale: string;
+  confidence_score: number | null;
+  confidence_level: string | null;
+  evidence_coverage_pct: number | null;
+  breakdown: RiskBreakdownFactor[];
+  relationships: RelationshipFinding[];
+  missing_evidence: string[];
   is_demo: boolean;
+}
+
+export interface PermissionCatalogItem {
+  permission_name: string;
+  human_name: string;
+  category: string;
+  protection_level: string;
+  sensitivity_tier: string;
+  simple_description: string;
+  technical_description: string;
+  what_it_enables: string;
+  legitimate_purposes: string[];
+  privacy_implications: string;
+  user_investigation_tips: string;
+  doc_url: string | null;
+  min_api_note: string | null;
+  is_known: boolean;
+}
+
+export interface PermissionCatalogResponse {
+  total: number;
+  categories: string[];
+  items: PermissionCatalogItem[];
+  note: string;
+}
+
+export interface PrivacyIntelligencePayload {
+  methodology_version: string;
+  status: string;
+  score: number | null;
+  confidence_score: number;
+  confidence_level: string;
+  evidence_coverage_pct: number;
+  scoring_note: string;
+  breakdown: RiskBreakdownFactor[];
+  relationships: RelationshipFinding[];
+  enriched_permissions: Array<{
+    permission_name: string;
+    knowledge: PermissionCatalogItem;
+    purpose_match: {
+      permission_name: string;
+      status: string;
+      reasoning: string;
+      evidence: string[];
+      confidence: string;
+      missing_information: string[];
+      limitations: string;
+    };
+  }>;
+  missing_evidence: string[];
+  limitations: string[];
+  explanations?: {
+    simple: {
+      summary: string;
+      recommendations: string[];
+      status_label: string;
+    };
+    advanced: {
+      summary: string;
+      methodology_version: string;
+      missing_evidence: string[];
+      limitations: string[];
+    };
+  };
 }
 
 export interface SDKDetection {
@@ -235,6 +326,7 @@ export interface AnalysisDetailResponse {
   signing_summary: SigningSummary | null;
   extraction_status: Record<string, string>;
   limitations: string[];
+  intelligence: PrivacyIntelligencePayload | null;
   risk_assessment: RiskAssessment | null;
   permissions: DeclaredPermission[];
   components: APKComponentItem[];
@@ -267,10 +359,12 @@ export interface SettingsResponse {
   phase: string;
   environment: string;
   theme_mode: ThemeMode;
+  experience_mode: ExperienceMode;
   demo_mode_enabled: boolean;
   notifications_enabled: boolean;
   max_upload_size_mb: number;
   allowed_extensions: string[];
+  queue_backend: string;
   analysis_engine_status: string;
   analysis_engine_message: string;
 }

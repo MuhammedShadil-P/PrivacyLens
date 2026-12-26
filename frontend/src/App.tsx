@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@/hooks/useTheme';
+import { ExperienceModeProvider } from '@/hooks/useExperienceMode';
 import { MarketingLayout } from '@/layouts/MarketingLayout';
 import { AppLayout } from '@/layouts/AppLayout';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -17,6 +18,9 @@ const UploadPage = lazy(() =>
 );
 const SearchPage = lazy(() =>
   import('@/pages/SearchPage').then((m) => ({ default: m.SearchPage }))
+);
+const PermissionsPage = lazy(() =>
+  import('@/pages/PermissionsPage').then((m) => ({ default: m.PermissionsPage }))
 );
 const SampleReportsPage = lazy(() =>
   import('@/pages/SampleReportsPage').then((m) => ({ default: m.SampleReportsPage }))
@@ -51,68 +55,78 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <BrowserRouter>
-          <Suspense fallback={<PageFallback />}>
-            <Routes>
-              <Route
-                path="/"
-                element={
-                  <MarketingLayout>
-                    <LandingPage />
-                  </MarketingLayout>
-                }
-              />
-              <Route
-                path="/dashboard"
-                element={
-                  <AppLayout>
-                    <DashboardPage />
-                  </AppLayout>
-                }
-              />
-              <Route
-                path="/upload"
-                element={
-                  <AppLayout>
-                    <UploadPage />
-                  </AppLayout>
-                }
-              />
-              <Route
-                path="/search"
-                element={
-                  <AppLayout>
-                    <SearchPage />
-                  </AppLayout>
-                }
-              />
-              <Route
-                path="/reports"
-                element={
-                  <AppLayout>
-                    <SampleReportsPage />
-                  </AppLayout>
-                }
-              />
-              <Route
-                path="/reports/:analysisId"
-                element={
-                  <AppLayout>
-                    <ReportDetailPage />
-                  </AppLayout>
-                }
-              />
-              <Route
-                path="*"
-                element={
-                  <MarketingLayout>
-                    <NotFoundPage />
-                  </MarketingLayout>
-                }
-              />
-            </Routes>
-          </Suspense>
-        </BrowserRouter>
+        <ExperienceModeProvider>
+          <BrowserRouter>
+            <Suspense fallback={<PageFallback />}>
+              <Routes>
+                <Route
+                  path="/"
+                  element={
+                    <MarketingLayout>
+                      <LandingPage />
+                    </MarketingLayout>
+                  }
+                />
+                <Route
+                  path="/dashboard"
+                  element={
+                    <AppLayout>
+                      <DashboardPage />
+                    </AppLayout>
+                  }
+                />
+                <Route
+                  path="/upload"
+                  element={
+                    <AppLayout>
+                      <UploadPage />
+                    </AppLayout>
+                  }
+                />
+                <Route
+                  path="/search"
+                  element={
+                    <AppLayout>
+                      <SearchPage />
+                    </AppLayout>
+                  }
+                />
+                <Route
+                  path="/permissions"
+                  element={
+                    <AppLayout>
+                      <PermissionsPage />
+                    </AppLayout>
+                  }
+                />
+                <Route
+                  path="/reports"
+                  element={
+                    <AppLayout>
+                      <SampleReportsPage />
+                    </AppLayout>
+                  }
+                />
+                <Route
+                  path="/reports/:analysisId"
+                  element={
+                    <AppLayout>
+                      <ReportDetailPage />
+                    </AppLayout>
+                  }
+                />
+                <Route
+                  path="*"
+                  element={
+                    <MarketingLayout>
+                      <NotFoundPage />
+                    </MarketingLayout>
+                  }
+                />
+              </Routes>
+            </Suspense>
+          </BrowserRouter>
+        </ExperienceModeProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

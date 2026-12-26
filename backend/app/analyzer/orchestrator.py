@@ -36,7 +36,7 @@ def analyze_apk_file(
         "Static analysis only: uploaded APK binaries are never installed, launched, or executed.",
         "Declared permissions do not prove runtime usage or malicious behavior.",
         "Certificate presence confirms signing metadata only, not app trustworthiness.",
-        "Phase 2 excludes permission purpose intelligence, risk scoring, DEX inspection, SDK detection, AI explanations, and clone detection.",
+        "DEX bytecode inspection, SDK detection, clone indicators, comparison studio, PDF export, and AI explanations are deferred to Phases 4–6.",
     ]
 
     validation = validate_apk_archive(apk_path, max_file_bytes=max_file_bytes)

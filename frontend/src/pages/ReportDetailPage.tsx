@@ -26,10 +26,13 @@ import {
   YAxis,
 } from 'recharts';
 import { useAnalysisDetail } from '@/hooks/usePrivacyLens';
+import { useExperienceMode } from '@/hooks/useExperienceMode';
 import { retryAnalysis } from '@/services/privacylensApi';
 import { extractApiErrorMessage } from '@/services/apiClient';
 import { DemoBadge } from '@/components/shared/DemoBadge';
 import { ErrorBanner } from '@/components/shared/ErrorBanner';
+import { ExperienceModeToggle } from '@/components/navigation/ExperienceModeToggle';
+import { ExpandablePermissionCard } from '@/components/permissions/ExpandablePermissionCard';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -56,6 +59,7 @@ function sectionBadgeVariant(status: string): 'success' | 'warning' | 'danger' |
 export function ReportDetailPage() {
   const { analysisId } = useParams<{ analysisId: string }>();
   const queryClient = useQueryClient();
+  const { isAdvanced } = useExperienceMode();
   const query = useAnalysisDetail(analysisId);
   const [compFilter, setCompFilter] = useState<ComponentFilter>('all');
 
@@ -122,17 +126,20 @@ export function ReportDetailPage() {
             Back to Reports
           </Button>
         </Link>
-        {isReal && !isRunning && report.apk_file_id && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => retryMutation.mutate(report.id)}
-            disabled={retryMutation.isPending}
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Re-run Analysis
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <ExperienceModeToggle />
+          {isReal && !isRunning && report.apk_file_id && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => retryMutation.mutate(report.id)}
+              disabled={retryMutation.isPending}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Re-run Analysis
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Header Card */}
@@ -188,7 +195,9 @@ export function ReportDetailPage() {
               <>
                 <p className="text-[11px] font-medium text-muted-foreground">Demo Indicator</p>
                 <p className="mt-1 text-3xl font-semibold text-foreground">
-                  {report.risk_assessment ? Math.round(report.risk_assessment.score) : '—'}
+                  {report.risk_assessment?.score != null
+                    ? Math.round(report.risk_assessment.score)
+                    : '—'}
                 </p>
                 <span
                   className={`mt-1.5 inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${tone.bg} ${tone.text} ${tone.border}`}
@@ -198,14 +207,27 @@ export function ReportDetailPage() {
               </>
             ) : (
               <>
-                <p className="text-[11px] font-medium text-muted-foreground">Analysis Status</p>
-                <p className="mt-1.5 text-sm font-semibold capitalize text-foreground">
-                  {report.status}
+                <p className="text-[11px] font-medium text-muted-foreground">
+                  {report.risk_assessment ? 'Prioritization Score' : 'Analysis Status'}
                 </p>
-                <p className="mt-1 font-mono text-[11px] text-muted-foreground">
-                  {report.duration_ms != null ? `${report.duration_ms} ms` : `${report.progress_pct}%`}
+                <p className="mt-1 text-3xl font-semibold text-foreground">
+                  {report.risk_assessment?.score != null
+                    ? Math.round(report.risk_assessment.score)
+                    : report.status === 'completed'
+                      ? '—'
+                      : `${report.progress_pct}%`}
                 </p>
-                <p className="mt-1 text-[10px] text-muted-foreground">No risk score in Phase 2</p>
+                <span className="mt-1 inline-flex rounded-full border border-violet-500/25 bg-accent-soft px-2 py-0.5 text-[10px] font-medium text-violet-700 dark:text-violet-300">
+                  {report.risk_assessment
+                    ? report.risk_assessment.risk_level.replace('_', ' ')
+                    : report.status}
+                </span>
+                {report.risk_assessment?.confidence_score != null && (
+                  <p className="mt-1 text-[10px] text-muted-foreground">
+                    Confidence: {report.risk_assessment.confidence_score}% (
+                    {report.risk_assessment.confidence_level})
+                  </p>
+                )}
               </>
             )}
           </div>
@@ -260,6 +282,114 @@ export function ReportDetailPage() {
           </div>
         )}
       </Card>
+
+      {/* Phase 3 Dual-Mode Summary + Risk Breakdown & Confidence */}
+      {report.risk_assessment && (
+        <div className="grid gap-6 lg:grid-cols-3">
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle>
+                {isAdvanced ? 'Explainable Risk Breakdown (Advanced)' : 'What We Found (Simple Mode)'}
+              </CardTitle>
+              <CardDescription>{report.risk_assessment.rationale}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {report.intelligence?.explanations && (
+                <div className="rounded-xl border border-violet-500/20 bg-accent-soft/40 p-4 text-xs leading-relaxed">
+                  <p className="font-medium text-foreground">
+                    {isAdvanced
+                      ? report.intelligence.explanations.advanced.summary
+                      : report.intelligence.explanations.simple.summary}
+                  </p>
+                  {!isAdvanced &&
+                    report.intelligence.explanations.simple.recommendations.length > 0 && (
+                      <ul className="mt-2 list-disc space-y-1 pl-4 text-muted-foreground">
+                        {report.intelligence.explanations.simple.recommendations.map((tip) => (
+                          <li key={tip}>{tip}</li>
+                        ))}
+                      </ul>
+                    )}
+                </div>
+              )}
+
+              {report.risk_assessment.breakdown.length > 0 && (
+                <div className="space-y-3">
+                  {report.risk_assessment.breakdown.map((factor) => {
+                    const pct = factor.max_points > 0 ? Math.min(100, (factor.points / factor.max_points) * 100) : 0;
+                    return (
+                      <div key={factor.factor} className="space-y-1 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-foreground">{factor.label}</span>
+                          <span className="font-mono text-muted-foreground">
+                            {factor.points} / {factor.max_points}
+                          </span>
+                        </div>
+                        <div className="h-2 overflow-hidden rounded-full bg-surface-muted">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-violet-400 to-violet-600"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">{factor.explanation}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Confidence &amp; Relationships</CardTitle>
+              <CardDescription>Evidence coverage and notable combinations.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-border/70 p-3 text-center">
+                  <p className="text-muted-foreground">Confidence</p>
+                  <p className="mt-1 text-xl font-semibold text-foreground">
+                    {report.risk_assessment.confidence_score ?? '—'}%
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border/70 p-3 text-center">
+                  <p className="text-muted-foreground">Coverage</p>
+                  <p className="mt-1 text-xl font-semibold text-foreground">
+                    {report.risk_assessment.evidence_coverage_pct ?? '—'}%
+                  </p>
+                </div>
+              </div>
+
+              {report.risk_assessment.relationships.length > 0 ? (
+                <div className="space-y-2">
+                  <p className="font-semibold text-foreground">Declared Combinations</p>
+                  {report.risk_assessment.relationships.map((rel) => (
+                    <div key={rel.id} className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-3">
+                      <p className="font-medium text-foreground">{rel.title}</p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">{rel.explanation}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-muted-foreground">
+                  No notable high-sensitivity permission combinations matched.
+                </p>
+              )}
+
+              {isAdvanced && report.risk_assessment.missing_evidence.length > 0 && (
+                <div className="space-y-1">
+                  <p className="font-semibold text-foreground">Missing Evidence</p>
+                  <ul className="list-disc space-y-0.5 pl-4 text-[11px] text-muted-foreground">
+                    {report.risk_assessment.missing_evidence.map((m) => (
+                      <li key={m}>{m}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {/* REAL PHASE 2: SHA-256 Fingerprint & Evidence-backed Metadata */}
       {isReal && (
@@ -375,9 +505,26 @@ export function ReportDetailPage() {
             {report.permissions.length === 0 ? (
               <p className="py-6 text-sm text-muted-foreground">
                 {isRunning
-                  ? 'Waiting for static parser…'
+                  ? 'Waiting for isolated analyzer…'
                   : 'No declared permissions found in this manifest.'}
               </p>
+            ) : report.intelligence?.enriched_permissions &&
+              report.intelligence.enriched_permissions.length > 0 ? (
+              report.intelligence.enriched_permissions.map((entry) => {
+                const rawPerm = report.permissions.find(
+                  (p) => p.permission_name === entry.permission_name
+                );
+                return (
+                  <ExpandablePermissionCard
+                    key={entry.permission_name}
+                    knowledge={entry.knowledge}
+                    purposeMatch={entry.purpose_match}
+                    occurrenceCount={rawPerm?.occurrence_count ?? 1}
+                    sourceElement={rawPerm?.source_element}
+                    source={rawPerm?.source ?? 'AndroidManifest.xml'}
+                  />
+                );
+              })
             ) : (
               report.permissions.map((perm) => (
                 <div key={perm.id} className="rounded-xl border border-border/70 p-3.5">
@@ -389,23 +536,12 @@ export function ReportDetailPage() {
                       {perm.occurrence_count > 1 && (
                         <Badge variant="outline">×{perm.occurrence_count} declared</Badge>
                       )}
-                      {report.is_demo ? (
-                        <Badge variant={perm.is_sensitive ? 'warning' : 'outline'}>
-                          {perm.is_sensitive ? 'Sensitive (Demo)' : perm.protection_level ?? 'normal'}
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline">{perm.source_element ?? 'uses-permission'}</Badge>
-                      )}
+                      <Badge variant="outline">{perm.source_element ?? 'uses-permission'}</Badge>
                     </div>
                   </div>
-                  {perm.plain_explanation ? (
+                  {perm.plain_explanation && (
                     <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
                       {perm.plain_explanation}
-                    </p>
-                  ) : (
-                    <p className="mt-1 text-[11px] text-muted-foreground">
-                      Source: {perm.source}
-                      {perm.max_sdk_version != null ? ` · maxSdkVersion=${perm.max_sdk_version}` : ''}
                     </p>
                   )}
                 </div>

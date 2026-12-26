@@ -19,13 +19,15 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "PrivacyLens"
-    app_version: str = "0.2.0"
-    app_phase: str = "phase-2"
+    app_version: str = "0.3.0"
+    app_phase: str = "phase-3"
     environment: str = "development"
     log_level: str = "INFO"
     demo_mode_enabled: bool = True
     auto_analyze_on_upload: bool = True
     analyzer_worker_gid: int = 10001
+    queue_backend: str = "db"  # "celery" (Redis + Celery in Docker) or "db" (tests/local)
+    redis_url: str = "redis://redis:6379/0"
 
     database_url: str = Field(
         default="postgresql+psycopg://privacylens:change-me-local-dev-only@localhost:5432/privacylens"

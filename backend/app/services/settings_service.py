@@ -15,6 +15,7 @@ def _get_or_create_default_pref(db: Session, settings: Settings) -> UserPreferen
         pref = UserPreference(
             preference_key="default",
             theme_mode="system",
+            experience_mode="simple",
             demo_mode_enabled=settings.demo_mode_enabled,
             notifications_enabled=True,
         )
@@ -32,15 +33,17 @@ def get_platform_settings(db: Session, settings: Settings) -> SettingsResponse:
         phase=settings.app_phase,
         environment=settings.environment,
         theme_mode=pref.theme_mode,  # type: ignore[arg-type]
+        experience_mode=pref.experience_mode,  # type: ignore[arg-type]
         demo_mode_enabled=pref.demo_mode_enabled and settings.demo_mode_enabled,
         notifications_enabled=pref.notifications_enabled,
         max_upload_size_mb=settings.max_upload_size_mb,
         allowed_extensions=list(ALLOWED_EXTENSIONS),
-        analysis_engine_status="active_phase_2",
+        queue_backend=settings.queue_backend,
+        analysis_engine_status="active_phase_3",
         analysis_engine_message=(
-            "Phase 2 static APK analyzer runs inside an isolated non-root worker "
-            "(read-only binary mount, internal network, resource & timeout limits). "
-            "Permission intelligence and risk scoring are scheduled for Phase 3."
+            "Phase 3 static APK analyzer + Privacy Intelligence runs via Celery/Redis inside "
+            "an isolated non-root worker. DEX inspection, SDK detection, and clone comparison "
+            "are scheduled for Phase 4."
         ),
     )
 
@@ -53,6 +56,8 @@ def update_platform_settings(
     pref = _get_or_create_default_pref(db, settings)
     if payload.theme_mode is not None:
         pref.theme_mode = payload.theme_mode
+    if payload.experience_mode is not None:
+        pref.experience_mode = payload.experience_mode
     if payload.notifications_enabled is not None:
         pref.notifications_enabled = payload.notifications_enabled
     db.commit()

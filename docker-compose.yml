@@ -22,6 +22,21 @@ services:
       - privacylens-net
       - privacylens-analysis-net
 
+  redis:
+    image: redis:7-alpine
+    container_name: privacylens-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    mem_limit: 96m
+    cpus: 0.25
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - privacylens-analysis-net
+
   backend:
     build:
       context: ./backend
@@ -31,13 +46,17 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       APP_NAME: ${APP_NAME:-PrivacyLens}
       ENVIRONMENT: ${ENVIRONMENT:-development}
-      APP_PHASE: ${APP_PHASE:-phase-2}
+      APP_PHASE: ${APP_PHASE:-phase-3}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DEMO_MODE_ENABLED: ${DEMO_MODE_ENABLED:-true}
       AUTO_ANALYZE_ON_UPLOAD: ${AUTO_ANALYZE_ON_UPLOAD:-true}
+      QUEUE_BACKEND: ${QUEUE_BACKEND:-celery}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-privacylens}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-privacylens}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
       MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-100}
@@ -52,9 +71,10 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
-      start_period: 15s
+      start_period: 30s
     networks:
       - privacylens-net
+      - privacylens-analysis-net
 
   analyzer-worker:
     build:
@@ -62,8 +82,11 @@ services:
       dockerfile: Dockerfile.worker
     container_name: privacylens-analyzer-worker
     restart: unless-stopped
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "--loglevel=info", "--concurrency=1", "--without-gossip", "--without-mingle", "--without-heartbeat"]
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       backend:
         condition: service_healthy
@@ -80,12 +103,12 @@ services:
     pids_limit: 128
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-privacylens}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-privacylens}
       UPLOAD_DIR: ${UPLOAD_DIR:-/app/uploads}
       MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-100}
       ANALYZER_TIMEOUT_SECONDS: ${ANALYZER_TIMEOUT_SECONDS:-60}
       ANALYZER_MAX_MEMORY_MB: ${ANALYZER_MAX_MEMORY_MB:-450}
-      ANALYZER_POLL_INTERVAL_SECONDS: ${ANALYZER_POLL_INTERVAL_SECONDS:-1.5}
     volumes:
       - apk_uploads:/app/uploads:ro
     networks:

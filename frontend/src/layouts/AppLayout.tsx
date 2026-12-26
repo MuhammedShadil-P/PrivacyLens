@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
   FileText,
+  KeyRound,
   LayoutDashboard,
   Menu,
   Search,
@@ -12,12 +13,14 @@ import {
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { ApiStatusPill } from '@/components/shared/ApiStatusPill';
 import { ThemeToggle } from '@/components/navigation/ThemeToggle';
+import { ExperienceModeToggle } from '@/components/navigation/ExperienceModeToggle';
 import { cn } from '@/lib/utils';
 
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/upload', label: 'APK Upload', icon: Upload },
   { to: '/search', label: 'App Search', icon: Search },
+  { to: '/permissions', label: 'Permissions', icon: KeyRound },
   { to: '/reports', label: 'Reports', icon: FileText },
 ];
 
@@ -59,10 +62,11 @@ export function AppLayout({ children }: { children: ReactNode }) {
           <div className="rounded-xl border border-violet-500/20 bg-accent-soft/60 p-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-violet-700 dark:text-violet-300">
               <ShieldCheck className="h-3.5 w-3.5" />
-              Phase 2 Static Analyzer
+              Phase 3 Intelligence
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-              Real Androguard extraction in an isolated non-root worker. No risk scoring yet.
+              Celery/Redis isolated analyzer + permission library, purpose matching &amp; risk
+              heuristics.
             </p>
           </div>
           <div className="flex items-center justify-between gap-2">
@@ -120,6 +124,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       {/* Main Content */}
       <div className="lg:pl-64">
         <div className="hidden h-14 items-center justify-end gap-3 border-b border-border/50 glass-surface px-8 lg:sticky lg:top-0 lg:z-20 lg:flex">
+          <ExperienceModeToggle />
           <ApiStatusPill />
         </div>
         <main className="mx-auto max-w-6xl px-4 py-7 sm:px-6 lg:px-8 lg:py-9">{children}</main>

@@ -19,9 +19,13 @@ function getSystemTheme(): 'light' | 'dark' {
 
 function readStoredTheme(): ThemeMode {
   if (typeof window === 'undefined') return 'system';
-  const stored = window.localStorage.getItem(STORAGE_KEY);
-  if (stored === 'light' || stored === 'dark' || stored === 'system') return stored;
-  return 'system';
+  try {
+    const stored = window.localStorage?.getItem(STORAGE_KEY);
+    if (stored === 'light' || stored === 'dark' || stored === 'system') return stored;
+    return 'system';
+  } catch {
+    return 'system';
+  }
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {

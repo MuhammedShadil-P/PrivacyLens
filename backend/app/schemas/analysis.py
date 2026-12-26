@@ -63,6 +63,10 @@ class DeclaredPermissionSchema(ORMBaseSchema):
     protection_level: Optional[str] = None
     plain_explanation: Optional[str] = None
     is_sensitive: Optional[bool] = None
+    sensitivity_tier: Optional[str] = None
+    purpose_match_status: Optional[str] = None
+    purpose_reasoning: Optional[str] = None
+    purpose_confidence: Optional[str] = None
     source: str = "AndroidManifest.xml"
     source_element: Optional[str] = None
     occurrence_count: int = 1
@@ -71,10 +75,16 @@ class DeclaredPermissionSchema(ORMBaseSchema):
 
 
 class RiskAssessmentSchema(ORMBaseSchema):
-    score: float
+    score: Optional[float] = None
     risk_level: str
     methodology_version: str
     rationale: str
+    confidence_score: Optional[int] = None
+    confidence_level: Optional[str] = None
+    evidence_coverage_pct: Optional[int] = None
+    breakdown: list[dict[str, Any]] = []
+    relationships: list[dict[str, Any]] = []
+    missing_evidence: list[str] = []
     is_demo: bool
 
 
@@ -233,6 +243,7 @@ class AnalysisDetailResponse(BaseModel):
     signing_summary: Optional[SigningSummarySchema] = None
     extraction_status: dict[str, str] = {}
     limitations: list[str] = []
+    intelligence: Optional[dict[str, Any]] = None
     risk_assessment: Optional[RiskAssessmentSchema] = None
     permissions: list[DeclaredPermissionSchema] = []
     components: list[APKComponentSchema] = []

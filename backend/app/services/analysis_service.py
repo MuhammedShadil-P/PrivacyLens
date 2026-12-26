@@ -8,7 +8,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.analyzer import ANALYZER_ENGINE_VERSION
+from app.core.config import Settings, get_settings
 from app.models import APKFile, AnalysisJob, AnalysisResult, Application
+from app.services.queue_dispatcher import dispatch_analysis_job
 from app.schemas.analysis import (
     APKCertificateSchema,
     APKComponentSchema,
@@ -48,8 +50,13 @@ def _safe_json_loads(raw: str | None, default: Any) -> Any:
         return default
 
 
-def enqueue_analysis_job(db: Session, apk_file_id: str) -> AnalysisStatusResponse:
+def enqueue_analysis_job(
+    db: Session,
+    apk_file_id: str,
+    settings: Settings | None = None,
+) -> AnalysisStatusResponse:
     """Create and enqueue a new isolated Phase 2 static analysis job for an uploaded APK."""
+    active_settings = settings or get_settings()
     apk_file = db.get(APKFile, apk_file_id)
     if not apk_file:
         raise HTTPException(status_code=404, detail="Uploaded APK record not found.")
@@ -68,11 +75,24 @@ def enqueue_analysis_job(db: Session, apk_file_id: str) -> AnalysisStatusRespons
     db.add(job)
     db.commit()
     db.refresh(job)
+    dispatched = dispatch_analysis_job(job.id, active_settings)
+    if active_settings.queue_backend.lower() == "celery" and not dispatched:
+        job.status_message = (
+            "Saved in database queue, but Redis/Celery broker dispatch failed. "
+            "Retry once the queue broker is reachable."
+        )
+        db.commit()
+        db.refresh(job)
     return _to_status_response(job)
 
 
-def retry_analysis_job(db: Session, analysis_id: str) -> AnalysisStatusResponse:
+def retry_analysis_job(
+    db: Session,
+    analysis_id: str,
+    settings: Settings | None = None,
+) -> AnalysisStatusResponse:
     """Re-queue an existing failed or completed real APK analysis job."""
+    active_settings = settings or get_settings()
     job = db.get(AnalysisJob, analysis_id)
     if not job:
         raise HTTPException(status_code=404, detail="Analysis job not found.")
@@ -86,7 +106,7 @@ def retry_analysis_job(db: Session, analysis_id: str) -> AnalysisStatusResponse:
     job.status = "queued"
     job.progress_pct = 0
     job.current_step = "Re-queued for isolated static analyzer worker"
-    job.status_message = "Re-queued for Phase 2 static analysis."
+    job.status_message = "Re-queued for Phase 2/3 static analysis & privacy intelligence."
     job.error_code = None
     job.error_message = None
     job.started_at = None
@@ -95,6 +115,14 @@ def retry_analysis_job(db: Session, analysis_id: str) -> AnalysisStatusResponse:
     job.retry_count = (job.retry_count or 0) + 1
     db.commit()
     db.refresh(job)
+    dispatched = dispatch_analysis_job(job.id, active_settings)
+    if active_settings.queue_backend.lower() == "celery" and not dispatched:
+        job.status_message = (
+            "Saved in database queue, but Redis/Celery broker dispatch failed. "
+            "Retry once the queue broker is reachable."
+        )
+        db.commit()
+        db.refresh(job)
     return _to_status_response(job)
 
 
@@ -248,6 +276,24 @@ def get_analysis_detail(db: Session, analysis_id: str) -> AnalysisDetailResponse
     limitations = _safe_json_loads(result.limitations_json if result else None, [])
     app_flags = _safe_json_loads(result.application_flags_json if result else None, {})
     app_metadata = _safe_json_loads(result.application_metadata_json if result else None, [])
+    intelligence = _safe_json_loads(result.intelligence_json if result else None, None)
+
+    risk_schema: RiskAssessmentSchema | None = None
+    if result and result.risk_assessment:
+        ra = result.risk_assessment
+        risk_schema = RiskAssessmentSchema(
+            score=ra.score,
+            risk_level=ra.risk_level,
+            methodology_version=ra.methodology_version,
+            rationale=ra.rationale,
+            confidence_score=ra.confidence_score,
+            confidence_level=ra.confidence_level,
+            evidence_coverage_pct=ra.evidence_coverage_pct,
+            breakdown=_safe_json_loads(ra.breakdown_json, []),
+            relationships=_safe_json_loads(ra.relationships_json, []),
+            missing_evidence=_safe_json_loads(ra.missing_evidence_json, []),
+            is_demo=ra.is_demo,
+        )
 
     components: list[APKComponentSchema] = []
     if result:
@@ -349,11 +395,8 @@ def get_analysis_detail(db: Session, analysis_id: str) -> AnalysisDetailResponse
         signing_summary=signing_summary,
         extraction_status=extraction_status,
         limitations=limitations,
-        risk_assessment=(
-            RiskAssessmentSchema.model_validate(result.risk_assessment)
-            if result and result.risk_assessment
-            else None
-        ),
+        intelligence=intelligence,
+        risk_assessment=risk_schema,
         permissions=(
             [DeclaredPermissionSchema.model_validate(p) for p in result.permissions]
             if result
@@ -411,3 +454,16 @@ def get_analysis_metadata(db: Session, analysis_id: str) -> AnalysisMetadataResp
         extraction_status=detail.extraction_status,
         limitations=detail.limitations,
     )
+
+
+def get_analysis_intelligence(db: Session, analysis_id: str) -> dict[str, Any] | None:
+    detail = get_analysis_detail(db=db, analysis_id=analysis_id)
+    if not detail:
+        return None
+    return {
+        "analysis_id": detail.id,
+        "is_demo": detail.is_demo,
+        "status": detail.status,
+        "intelligence": detail.intelligence,
+        "risk_assessment": detail.risk_assessment.model_dump() if detail.risk_assessment else None,
+    }

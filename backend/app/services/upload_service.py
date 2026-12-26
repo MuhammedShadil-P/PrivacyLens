@@ -22,6 +22,7 @@ from app.core.security import (
 )
 from app.models import APKFile, AnalysisJob
 from app.schemas.upload import APKUploadItem, APKUploadListResponse
+from app.services.queue_dispatcher import dispatch_analysis_job
 
 logger = logging.getLogger("privacylens.uploads")
 
@@ -164,6 +165,18 @@ async def handle_apk_upload(
         extra={"upload_id": apk_record.id},
     )
 
+    analysis_note = PHASE1_INTAKE_NOTE
+    if settings.auto_analyze_on_upload:
+        dispatched = dispatch_analysis_job(job.id, settings)
+        if settings.queue_backend.lower() == "celery" and not dispatched:
+            analysis_note = (
+                "File passed intake checks and was saved in the database queue, "
+                "but Redis/Celery broker dispatch failed. Retry once the queue broker is reachable."
+            )
+            job.status_message = analysis_note
+            db.commit()
+            db.refresh(job)
+
     return APKUploadItem(
         id=apk_record.id,
         original_filename=apk_record.original_filename,
@@ -173,7 +186,7 @@ async def handle_apk_upload(
         validation_notes=apk_record.validation_notes,
         analysis_job_id=job.id,
         analysis_status=job.status,
-        analysis_note=PHASE1_INTAKE_NOTE,
+        analysis_note=analysis_note,
         created_at=apk_record.created_at,
     )
 

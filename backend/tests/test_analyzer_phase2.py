@@ -252,16 +252,19 @@ def test_end_to_end_upload_worker_persist_and_api_endpoints(
     assert perms_resp.status_code == 200
     perms = perms_resp.json()
     assert perms["total_permissions"] == 3
-    # Phase 2 must NOT fabricate Phase 3 sensitivity/risk classification
-    assert all(item["is_sensitive"] is None for item in perms["items"])
-    assert all(item["category"] is None for item in perms["items"])
+    # Phase 3 enriches declared permissions with neutral catalog metadata
+    assert all(item["category"] is not None for item in perms["items"])
+    assert all(item["sensitivity_tier"] is not None for item in perms["items"])
 
     detail_resp = client.get(f"/api/v1/analyses/{job_id}")
     assert detail_resp.status_code == 200
     detail = detail_resp.json()
     assert detail["is_demo"] is False
     assert detail["total_components"] == 4
-    assert detail["risk_assessment"] is None
+    assert detail["risk_assessment"] is not None
+    assert detail["risk_assessment"]["is_demo"] is False
+    assert detail["risk_assessment"]["methodology_version"] == "privacy-intel-v1"
+    assert detail["intelligence"] is not None
 
     # 5. Re-queue via retry endpoint and verify manual enqueue endpoint
     retry_resp = client.post(f"/api/v1/analyses/{job_id}/retry")

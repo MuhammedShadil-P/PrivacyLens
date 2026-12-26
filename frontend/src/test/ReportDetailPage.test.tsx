@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
+import { ExperienceModeProvider } from '@/hooks/useExperienceMode';
 import { ReportDetailPage } from '@/pages/ReportDetailPage';
 import * as api from '@/services/privacylensApi';
 
@@ -83,6 +84,7 @@ describe('ReportDetailPage (Phase 2 real static report)', () => {
       },
       extraction_status: { validation: 'complete', manifest: 'complete', certificates: 'complete' },
       limitations: ['Static analysis only; APKs are never executed.'],
+      intelligence: null,
       risk_assessment: null,
       permissions: [
         {
@@ -92,6 +94,10 @@ describe('ReportDetailPage (Phase 2 real static report)', () => {
           protection_level: null,
           plain_explanation: null,
           is_sensitive: null,
+          sensitivity_tier: null,
+          purpose_match_status: null,
+          purpose_reasoning: null,
+          purpose_confidence: null,
           source: 'AndroidManifest.xml',
           source_element: 'uses-permission',
           occurrence_count: 2,
@@ -134,16 +140,17 @@ describe('ReportDetailPage (Phase 2 real static report)', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/reports/real-job-1']}>
-          <Routes>
-            <Route path="/reports/:analysisId" element={<ReportDetailPage />} />
-          </Routes>
-        </MemoryRouter>
+        <ExperienceModeProvider>
+          <MemoryRouter initialEntries={['/reports/real-job-1']}>
+            <Routes>
+              <Route path="/reports/:analysisId" element={<ReportDetailPage />} />
+            </Routes>
+          </MemoryRouter>
+        </ExperienceModeProvider>
       </QueryClientProvider>
     );
 
     expect(await screen.findByText(/REAL STATIC · completed/i)).toBeInTheDocument();
-    expect(screen.getByText(/No risk score in Phase 2/i)).toBeInTheDocument();
     expect(screen.getByText('android.permission.INTERNET')).toBeInTheDocument();
     expect(screen.getByText(/×2 declared/i)).toBeInTheDocument();
     expect(screen.getByText(/MainActivity/i)).toBeInTheDocument();

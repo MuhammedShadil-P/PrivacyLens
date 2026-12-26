@@ -21,12 +21,12 @@ export function SampleReportsPage() {
       <PageHeader
         eyebrow={
           <>
-            <Badge variant="accent">Phase 2 Real Reports</Badge>
+            <Badge variant="accent">Phase 3 Reports</Badge>
             <DemoBadge label="Sample Data Separated" />
           </>
         }
         title="Analysis & Sample Reports"
-        description="Real static APK analyses extracted by the isolated Androguard worker appear first, separated from illustrative Phase 1 DEMO reports."
+        description="Real static APK analyses extracted by the isolated Androguard worker and evaluated with Phase 3 intelligence appear first, separated from illustrative DEMO reports."
       />
 
       {analysesQuery.isError && (
@@ -129,8 +129,8 @@ export function SampleReportsPage() {
         <div className="flex items-start gap-3 rounded-2xl border border-violet-500/25 bg-accent-soft/60 p-4 text-sm text-foreground">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
           <p className="leading-relaxed">
-            The records below are <strong>DEMO</strong> demonstration fixtures from Phase 1 — they
-            are <strong>NOT</strong> real APK analysis results.
+            The records below are <strong>DEMO</strong> demonstration fixtures — they are{' '}
+            <strong>NOT</strong> real APK analysis results.
           </p>
         </div>
 

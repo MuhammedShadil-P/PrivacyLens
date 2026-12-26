@@ -30,8 +30,8 @@ def get_health(
         environment=settings.environment,
         analysis_engine_available=True,
         analysis_engine_note=(
-            "Phase 2 isolated static APK analyzer active (Androguard metadata, manifest, "
-            "permissions, components, certificates, SHA-256). No risk scoring or execution."
+            "Phase 3 active: isolated static APK analyzer + permission knowledge catalog, "
+            "purpose matching, configurable risk & confidence engine."
         ),
         database=DatabaseStatus(
             status="connected" if db_ok else "error",

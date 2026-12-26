@@ -27,6 +27,8 @@ from app.analyzer import ANALYZER_ENGINE_VERSION
 from app.core.logging import configure_logging
 from app.database.base import utc_now
 from app.database.session import SessionLocal
+from app.intelligence.explanations import build_dual_mode_explanations
+from app.intelligence.risk_engine import evaluate_privacy_intelligence
 from app.models import (
     APKCertificate,
     APKComponent,
@@ -35,15 +37,17 @@ from app.models import (
     AnalysisResult,
     DeclaredPermission,
     Report,
+    RiskAssessment,
 )
 
 logger = logging.getLogger("privacylens.worker")
 
 PHASE2_REAL_DISCLAIMER = (
-    "REAL STATIC ANALYSIS (Phase 2) — Extracted directly from the uploaded APK archive without "
-    "executing, installing, or launching it. Declared permissions do not prove runtime usage or "
-    "malicious intent, and certificate presence does not prove trustworthiness. Risk scoring, "
-    "permission purpose intelligence, DEX analysis, and SDK detection are not part of Phase 2."
+    "REAL STATIC ANALYSIS (Phase 2 + Phase 3 Intelligence) — Extracted directly from the uploaded "
+    "APK archive without executing, installing, or launching it. Declared permissions do not prove "
+    "runtime usage or malicious intent, risk weights are configurable prioritization heuristics "
+    "(not proof of malice), and certificate presence does not prove trustworthiness. DEX analysis, "
+    "SDK detection, and clone comparison are scheduled for Phase 4."
 )
 
 _SHUTDOWN = False
@@ -182,6 +186,9 @@ def persist_analysis_payload(
         db.flush()
 
     overall_status = payload.get("overall_status", "failed")
+    normalized_status = (
+        overall_status if overall_status in ("completed", "partial", "failed") else "failed"
+    )
     fingerprint = payload.get("fingerprint") or {}
     permissions = payload.get("permissions") or []
     components = payload.get("components") or []
@@ -192,6 +199,44 @@ def persist_analysis_payload(
 
     sha256_hash = fingerprint.get("sha256_hash") or (apk_file.sha256_hash if apk_file else None)
     file_size = fingerprint.get("file_size_bytes") or (apk_file.file_size_bytes if apk_file else None)
+
+    # Compute deterministic Phase 3 Privacy Intelligence from real extracted evidence
+    # Only evaluate/persist intelligence when the analysis did not fail outright.
+    intel = None
+    intel_dict: dict[str, Any] | None = None
+    enriched_map: dict[str, Any] = {}
+    sensitive_count: int | None = None
+    if normalized_status in ("completed", "partial"):
+        perm_names = [
+            str(p.get("permission_name", "")).strip() for p in permissions if p.get("permission_name")
+        ]
+        has_cert = any(c.get("status") == "extracted" for c in certificates)
+        has_version = bool(payload.get("version_name") or payload.get("version_code") is not None)
+        linked_app = job.application
+        intel = evaluate_privacy_intelligence(
+            declared_permissions=perm_names,
+            manifest_present=payload.get("manifest_present"),
+            app_category=linked_app.category if linked_app else None,
+            app_description=linked_app.description if linked_app else None,
+            has_certificate_metadata=has_cert,
+            has_version_metadata=has_version,
+        )
+        dual_explanations = build_dual_mode_explanations(
+            intel,
+            app_label=payload.get("app_label") or (apk_file.original_filename if apk_file else None),
+        )
+        intel_dict = intel.to_dict()
+        intel_dict["explanations"] = dual_explanations
+        enriched_map = {item.permission_name: item for item in intel.enriched_permissions}
+        sensitive_count = (
+            sum(
+                1
+                for item in intel.enriched_permissions
+                if item.knowledge.sensitivity_tier in ("high", "critical")
+            )
+            if payload.get("manifest_present") is True
+            else None
+        )
 
     result = AnalysisResult(
         analysis_job_id=job.id,
@@ -210,7 +255,7 @@ def persist_analysis_payload(
         summary=payload.get("summary") or "Static analysis finished.",
         disclaimer=PHASE2_REAL_DISCLAIMER,
         total_permissions=len(permissions),
-        sensitive_permissions=None,  # Deliberately NULL — Phase 3 computes sensitivity
+        sensitive_permissions=sensitive_count,
         detected_sdks_count=0,  # Phase 4 feature
         total_components=len(components),
         total_certificates=len(certificates),
@@ -226,25 +271,56 @@ def persist_analysis_payload(
         limitations_json=json.dumps(limitations),
         application_flags_json=json.dumps(payload.get("application_flags") or {}),
         application_metadata_json=json.dumps(payload.get("application_metadata") or []),
+        intelligence_json=json.dumps(intel_dict) if intel_dict is not None else None,
         is_demo=False,
     )
     db.add(result)
     db.flush()
 
     for perm in permissions:
+        pname = str(perm.get("permission_name", "")).strip()[:220]
+        enriched = enriched_map.get(pname)
+        knowledge = enriched.knowledge if enriched else None
+        pmatch = enriched.purpose_match if enriched else None
         db.add(
             DeclaredPermission(
                 analysis_result_id=result.id,
-                permission_name=str(perm.get("permission_name", ""))[:220],
-                category=None,  # Phase 3
-                protection_level=None,  # Phase 3
-                plain_explanation=None,  # Phase 3
-                is_sensitive=None,  # Phase 3
+                permission_name=pname,
+                category=knowledge.category if knowledge else None,
+                protection_level=knowledge.protection_level if knowledge else None,
+                plain_explanation=knowledge.simple_description if knowledge else None,
+                is_sensitive=(
+                    knowledge.sensitivity_tier in ("high", "critical")
+                    if knowledge and knowledge.is_known
+                    else None
+                ),
+                sensitivity_tier=knowledge.sensitivity_tier if knowledge else "unknown",
+                purpose_match_status=pmatch.status if pmatch else "insufficient_context",
+                purpose_reasoning=pmatch.reasoning if pmatch else None,
+                purpose_confidence=pmatch.confidence if pmatch else "low",
                 source=str(perm.get("source", "AndroidManifest.xml"))[:64],
                 source_element=perm.get("source_element"),
                 occurrence_count=int(perm.get("occurrence_count", 1)),
                 max_sdk_version=perm.get("max_sdk_version"),
                 extraction_status=str(perm.get("extraction_status", "extracted"))[:24],
+            )
+        )
+
+    if intel is not None:
+        db.add(
+            RiskAssessment(
+                analysis_result_id=result.id,
+                score=intel.score,
+                risk_level=intel.status,
+                methodology_version=intel.methodology_version,
+                rationale=intel.scoring_note,
+                confidence_score=intel.confidence_score,
+                confidence_level=intel.confidence_level,
+                evidence_coverage_pct=intel.evidence_coverage_pct,
+                breakdown_json=json.dumps([b.to_dict() for b in intel.breakdown]),
+                relationships_json=json.dumps([r.to_dict() for r in intel.relationships]),
+                missing_evidence_json=json.dumps(intel.missing_evidence),
+                is_demo=False,
             )
         )
 
@@ -280,9 +356,6 @@ def persist_analysis_payload(
             )
         )
 
-    normalized_status = (
-        overall_status if overall_status in ("completed", "partial", "failed") else "failed"
-    )
     # Only create a Report row for completed or partial extractions so failed jobs
     # never leave a misleading completed report entry.
     if normalized_status in ("completed", "partial"):
@@ -315,6 +388,103 @@ def persist_analysis_payload(
     job.duration_ms = duration_ms
     job.completed_at = utc_now()
     db.commit()
+
+
+def process_specific_job(
+    db: Session,
+    analysis_job_id: str,
+    worker_id: str,
+    timeout_seconds: int = 60,
+    max_upload_mb: int = 100,
+    max_mem_mb: int = 450,
+    upload_dir_override: Path | None = None,
+) -> str:
+    """Claim and process a specific job ID (called by Celery task)."""
+    stmt = (
+        select(AnalysisJob)
+        .where(
+            AnalysisJob.id == analysis_job_id,
+            AnalysisJob.status == "queued",
+            AnalysisJob.is_demo.is_(False),
+        )
+        .with_for_update(skip_locked=True)
+    )
+    job = db.scalars(stmt).first()
+    if not job:
+        existing = db.get(AnalysisJob, analysis_job_id)
+        return existing.status if existing else "missing"
+
+    job.status = "processing"
+    job.progress_pct = 15
+    job.current_step = "Running isolated static APK analyzer + Phase 3 intelligence"
+    job.error_code = None
+    job.error_message = None
+    job.worker_id = worker_id
+    job.started_at = utc_now()
+    job.completed_at = None
+    db.commit()
+    db.refresh(job)
+
+    apk_file = db.get(APKFile, job.apk_file_id) if job.apk_file_id else None
+    if not apk_file:
+        persist_analysis_payload(
+            db=db,
+            job=job,
+            apk_file=None,
+            payload={
+                "engine_version": ANALYZER_ENGINE_VERSION,
+                "overall_status": "failed",
+                "error_code": "apk_record_missing",
+                "error_message": "Associated APK file record is missing.",
+                "summary": "Analysis failed because the APK file reference was missing.",
+            },
+            duration_ms=0,
+        )
+        return "failed"
+
+    apk_path = (
+        (upload_dir_override / apk_file.stored_filename).resolve()
+        if upload_dir_override is not None
+        else Path(apk_file.storage_path).resolve()
+    )
+
+    start_ns = time.monotonic_ns()
+    payload = run_isolated_subprocess(
+        apk_path=apk_path,
+        timeout_seconds=timeout_seconds,
+        max_upload_mb=max_upload_mb,
+        max_mem_mb=max_mem_mb,
+    )
+    duration_ms = int((time.monotonic_ns() - start_ns) / 1_000_000)
+
+    try:
+        persist_analysis_payload(
+            db=db,
+            job=job,
+            apk_file=apk_file,
+            payload=payload,
+            duration_ms=duration_ms,
+        )
+    except Exception as exc:
+        logger.error("Failed to persist analysis payload: %s", type(exc).__name__)
+        db.rollback()
+        try:
+            refreshed = db.get(AnalysisJob, job.id)
+            if refreshed is not None:
+                refreshed.status = "failed"
+                refreshed.progress_pct = 100
+                refreshed.current_step = "Failed"
+                refreshed.error_code = "persistence_failed"
+                refreshed.error_message = (
+                    "Analysis finished, but saving the results to PostgreSQL failed. Please retry."
+                )
+                refreshed.completed_at = utc_now()
+                db.commit()
+        except Exception:
+            db.rollback()
+        raise
+
+    return job.status
 
 
 def process_one_job(
