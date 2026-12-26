@@ -45,6 +45,16 @@ class Settings(BaseSettings):
     upload_dir: str = "./uploads"
 
     @property
+    def normalized_database_url(self) -> str:
+        """Normalize postgres:// or postgresql:// URLs (e.g., Render) to psycopg v3."""
+        url = self.database_url.strip()
+        if url.startswith("postgres://"):
+            return "postgresql+psycopg://" + url[len("postgres://") :]
+        if url.startswith("postgresql://"):
+            return "postgresql+psycopg://" + url[len("postgresql://") :]
+        return url
+
+    @property
     def cors_origin_list(self) -> List[str]:
         # Never allow wildcard '*' when allow_credentials=True
         origins = [

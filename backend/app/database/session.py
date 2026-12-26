@@ -14,7 +14,7 @@ logger = logging.getLogger("privacylens.database")
 
 def build_engine(database_url: str | None = None) -> Engine:
     settings = get_settings()
-    url = database_url or settings.database_url
+    url = database_url or settings.normalized_database_url
     connect_args: dict = {}
     if url.startswith("sqlite"):
         connect_args["check_same_thread"] = False

@@ -11,7 +11,11 @@ python -c "
 import sys, time, os
 from sqlalchemy import create_engine, text
 
-url = os.environ.get('DATABASE_URL', '')
+url = os.environ.get('DATABASE_URL', '').strip()
+if url.startswith('postgres://'):
+    url = 'postgresql+psycopg://' + url[len('postgres://'):]
+elif url.startswith('postgresql://'):
+    url = 'postgresql+psycopg://' + url[len('postgresql://'):]
 for attempt in range(1, 31):
     try:
         eng = create_engine(url, pool_pre_ping=True)
@@ -34,5 +38,11 @@ if [ "${DEMO_MODE_ENABLED:-true}" = "true" ]; then
   python -m app.database.seed
 fi
 
-echo "[privacylens-backend] Starting Uvicorn on 0.0.0.0:8000 (watching app/ only)..."
-exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app
+PORT="${PORT:-8000}"
+if [ "${ENVIRONMENT:-development}" = "production" ]; then
+  echo "[privacylens-backend] Starting Uvicorn (production) on 0.0.0.0:${PORT}..."
+  exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT}"
+else
+  echo "[privacylens-backend] Starting Uvicorn (dev reload) on 0.0.0.0:${PORT} (watching app/ only)..."
+  exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT}" --reload --reload-dir app
+fi

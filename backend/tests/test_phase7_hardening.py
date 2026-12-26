@@ -36,3 +36,20 @@ def test_api_csp_header_and_docs_remain_accessible(client: TestClient) -> None:
     docs_resp = client.get("/docs")
     assert docs_resp.status_code == 200
     assert "content-security-policy" not in docs_resp.headers
+
+
+def test_database_url_normalization_for_render() -> None:
+    from app.core.config import Settings
+
+    assert (
+        Settings(database_url="postgres://user:pass@host:5432/db").normalized_database_url
+        == "postgresql+psycopg://user:pass@host:5432/db"
+    )
+    assert (
+        Settings(database_url="postgresql://user:pass@host:5432/db").normalized_database_url
+        == "postgresql+psycopg://user:pass@host:5432/db"
+    )
+    assert (
+        Settings(database_url="sqlite:///:memory:").normalized_database_url
+        == "sqlite:///:memory:"
+    )
