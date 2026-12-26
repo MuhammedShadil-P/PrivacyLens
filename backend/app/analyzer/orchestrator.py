@@ -5,10 +5,11 @@ from pathlib import Path
 from app.analyzer import ANALYZER_ENGINE_VERSION
 from app.analyzer.certificate_extractor import extract_signing_info
 from app.analyzer.component_extractor import extract_components
+from app.analyzer.dex_inspector import inspect_dex_files
 from app.analyzer.fingerprint import compute_apk_fingerprint
 from app.analyzer.manifest_parser import parse_manifest_xml
 from app.analyzer.metadata_extractor import extract_metadata_evidence
-from app.analyzer.models import ApkAnalysisPayload, SectionStatus, SigningInfoResult
+from app.analyzer.models import ApkAnalysisPayload, DexInspectionResult, SectionStatus, SigningInfoResult
 from app.analyzer.permission_extractor import extract_declared_permissions
 from app.analyzer.validator import validate_apk_archive
 
@@ -35,8 +36,9 @@ def analyze_apk_file(
     limitations: list[str] = [
         "Static analysis only: uploaded APK binaries are never installed, launched, or executed.",
         "Declared permissions do not prove runtime usage or malicious behavior.",
+        "Static DEX code references do not prove runtime execution or network transmission.",
         "Certificate presence confirms signing metadata only, not app trustworthiness.",
-        "DEX bytecode inspection, SDK detection, clone indicators, comparison studio, PDF export, and AI explanations are deferred to Phases 4–6.",
+        "Comparison Studio, Privacy Timeline diffing, PDF reports, multi-tenant auth, and AI explanations are deferred to Phases 5–6.",
     ]
 
     validation = validate_apk_archive(apk_path, max_file_bytes=max_file_bytes)
@@ -58,6 +60,7 @@ def analyze_apk_file(
                 "permissions": "unavailable",
                 "components": "unavailable",
                 "certificates": "unavailable",
+                "dex": "unavailable",
             },
             limitations=limitations,
         )
@@ -85,7 +88,9 @@ def analyze_apk_file(
         target_sdk=manifest.target_sdk,
     )
     signing: SigningInfoResult = extract_signing_info(androguard_apk)
+    dex: DexInspectionResult = inspect_dex_files(apk_path)
     limitations.extend(signing.notes)
+    limitations.extend(dex.notes)
 
     if manifest.error_message:
         limitations.append(manifest.error_message)
@@ -109,6 +114,7 @@ def analyze_apk_file(
         "permissions": permissions_section,
         "components": components_section,
         "certificates": signing.status,
+        "dex": dex.status,
     }
 
     if manifest.status != "extracted" or signing.status in ("partial",):
@@ -168,6 +174,7 @@ def analyze_apk_file(
         permissions=permissions,
         components=components,
         signing=signing,
+        dex=dex,
         extraction_status=extraction_status,
         limitations=limitations,
     )

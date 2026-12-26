@@ -78,6 +78,8 @@ class AnalysisResult(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     application_flags_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     application_metadata_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     intelligence_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    dex_summary_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    identity_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     analysis_job: Mapped["AnalysisJob"] = relationship(back_populates="result")
@@ -88,6 +90,9 @@ class AnalysisResult(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         back_populates="analysis_result", cascade="all, delete-orphan"
     )
     certificates: Mapped[list["APKCertificate"]] = relationship(
+        back_populates="analysis_result", cascade="all, delete-orphan"
+    )
+    code_evidence: Mapped[list["CodeEvidence"]] = relationship(
         back_populates="analysis_result", cascade="all, delete-orphan"
     )
     risk_assessment: Mapped[Optional["RiskAssessment"]] = relationship(
@@ -194,7 +199,7 @@ class RiskAssessment(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class SDKDetection(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Third-party SDK signature entry (DEMO only until Phase 4)."""
+    """Third-party SDK signature entry (Phase 4 DEX/manifest detection or DEMO fixture)."""
 
     __tablename__ = "sdk_detections"
 
@@ -205,9 +210,47 @@ class SDKDetection(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     sdk_category: Mapped[str] = mapped_column(String(64), nullable=False)
     vendor: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     privacy_note: Mapped[str] = mapped_column(Text, nullable=False)
-    confidence: Mapped[str] = mapped_column(String(24), default="demo", nullable=False)
+    confidence: Mapped[str] = mapped_column(String(24), default="medium", nullable=False)
+    matched_evidence: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    doc_url: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    source: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
 
     analysis_result: Mapped["AnalysisResult"] = relationship(back_populates="sdk_detections")
+
+
+class CodeEvidence(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Static DEX bytecode/API reference evidence (Phase 4; NOT proof of execution)."""
+
+    __tablename__ = "code_evidence"
+
+    analysis_result_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("analysis_results.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    category: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    api_signature: Mapped[str] = mapped_column(String(220), nullable=False)
+    indicator_type: Mapped[str] = mapped_column(String(40), default="api_reference", nullable=False)
+    matched_class: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    dex_file: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    evidence_note: Mapped[str] = mapped_column(Text, nullable=False)
+    confidence: Mapped[str] = mapped_column(String(24), default="medium", nullable=False)
+    source: Mapped[str] = mapped_column(String(48), default="androguard_dex", nullable=False)
+
+    analysis_result: Mapped["AnalysisResult"] = relationship(back_populates="code_evidence")
+
+
+class IdentityReference(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Reference app identity records for Phase 4 App Identity & Clone Watch comparisons."""
+
+    __tablename__ = "identity_references"
+
+    package_name: Mapped[str] = mapped_column(String(180), index=True, nullable=False)
+    display_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    developer_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    expected_cert_sha256: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    distribution_source: Mapped[str] = mapped_column(String(80), default="user_submitted", nullable=False)
+    verification_status: Mapped[str] = mapped_column(String(32), default="unverified", nullable=False)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False, index=True, nullable=False)
 
 
 class VersionHistory(Base, UUIDPrimaryKeyMixin, TimestampMixin):

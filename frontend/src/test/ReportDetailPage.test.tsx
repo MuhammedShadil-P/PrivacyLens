@@ -85,6 +85,9 @@ describe('ReportDetailPage (Phase 2 real static report)', () => {
       extraction_status: { validation: 'complete', manifest: 'complete', certificates: 'complete' },
       limitations: ['Static analysis only; APKs are never executed.'],
       intelligence: null,
+      dex_summary: null,
+      identity: null,
+      code_evidence: [],
       risk_assessment: null,
       permissions: [
         {

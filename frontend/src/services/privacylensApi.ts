@@ -8,8 +8,11 @@ import type {
   ApplicationListResponse,
   ExperienceMode,
   HealthResponse,
+  IdentityComparisonPayload,
+  IdentityReferenceItem,
   PermissionCatalogResponse,
   PlayUrlInspectResponse,
+  SDKCatalogItem,
   SettingsResponse,
   ThemeMode,
 } from '@/types/api';
@@ -105,5 +108,46 @@ export async function updateSettings(payload: {
   notifications_enabled?: boolean;
 }): Promise<SettingsResponse> {
   const { data } = await apiClient.patch<SettingsResponse>('/settings', payload);
+  return data;
+}
+
+export async function fetchSdkCatalog(params?: {
+  category?: string;
+  q?: string;
+}): Promise<{ total: number; categories: string[]; items: SDKCatalogItem[]; note: string }> {
+  const { data } = await apiClient.get('/sdks/catalog', { params });
+  return data;
+}
+
+export async function fetchIdentityReferences(): Promise<{
+  total: number;
+  items: IdentityReferenceItem[];
+}> {
+  const { data } = await apiClient.get('/identity/references');
+  return data;
+}
+
+export async function createIdentityReference(payload: {
+  package_name: string;
+  display_name: string;
+  developer_name?: string;
+  expected_cert_sha256?: string;
+  notes?: string;
+}): Promise<IdentityReferenceItem> {
+  const { data } = await apiClient.post('/identity/references', payload);
+  return data;
+}
+
+export async function compareAppIdentity(payload: {
+  analysis_id?: string;
+  reference_id?: string;
+  target_name?: string;
+  target_package?: string;
+  target_cert_sha256?: string;
+}): Promise<{
+  target: { app_label: string | null; package_name: string | null; cert_sha256: string | null };
+  result: IdentityComparisonPayload | { status: string; best_match: IdentityComparisonPayload; comparisons: IdentityComparisonPayload[]; note: string };
+}> {
+  const { data } = await apiClient.post('/identity/compare', payload);
   return data;
 }

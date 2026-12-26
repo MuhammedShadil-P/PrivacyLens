@@ -20,6 +20,7 @@ from app.schemas.analysis import (
     AnalysisPermissionsResponse,
     AnalysisStatusResponse,
     AnalysisSummary,
+    CodeEvidenceSchema,
     DeclaredPermissionSchema,
     IntentFilterSchema,
     MetadataEvidenceFieldSchema,
@@ -239,6 +240,7 @@ def get_analysis_detail(db: Session, analysis_id: str) -> AnalysisDetailResponse
             joinedload(AnalysisJob.result).joinedload(AnalysisResult.permissions),
             joinedload(AnalysisJob.result).joinedload(AnalysisResult.components),
             joinedload(AnalysisJob.result).joinedload(AnalysisResult.certificates),
+            joinedload(AnalysisJob.result).joinedload(AnalysisResult.code_evidence),
             joinedload(AnalysisJob.result).joinedload(AnalysisResult.risk_assessment),
             joinedload(AnalysisJob.result).joinedload(AnalysisResult.sdk_detections),
         )
@@ -277,6 +279,8 @@ def get_analysis_detail(db: Session, analysis_id: str) -> AnalysisDetailResponse
     app_flags = _safe_json_loads(result.application_flags_json if result else None, {})
     app_metadata = _safe_json_loads(result.application_metadata_json if result else None, [])
     intelligence = _safe_json_loads(result.intelligence_json if result else None, None)
+    dex_summary = _safe_json_loads(result.dex_summary_json if result else None, None)
+    identity = _safe_json_loads(result.identity_json if result else None, None)
 
     risk_schema: RiskAssessmentSchema | None = None
     if result and result.risk_assessment:
@@ -396,6 +400,8 @@ def get_analysis_detail(db: Session, analysis_id: str) -> AnalysisDetailResponse
         extraction_status=extraction_status,
         limitations=limitations,
         intelligence=intelligence,
+        dex_summary=dex_summary,
+        identity=identity,
         risk_assessment=risk_schema,
         permissions=(
             [DeclaredPermissionSchema.model_validate(p) for p in result.permissions]
@@ -404,6 +410,11 @@ def get_analysis_detail(db: Session, analysis_id: str) -> AnalysisDetailResponse
         ),
         components=components,
         certificates=certificates,
+        code_evidence=(
+            [CodeEvidenceSchema.model_validate(ev) for ev in result.code_evidence]
+            if result
+            else []
+        ),
         sdks=(
             [SDKDetectionSchema.model_validate(s) for s in result.sdk_detections]
             if result
@@ -466,4 +477,52 @@ def get_analysis_intelligence(db: Session, analysis_id: str) -> dict[str, Any] |
         "status": detail.status,
         "intelligence": detail.intelligence,
         "risk_assessment": detail.risk_assessment.model_dump() if detail.risk_assessment else None,
+    }
+
+
+def get_analysis_dex(db: Session, analysis_id: str) -> dict[str, Any] | None:
+    detail = get_analysis_detail(db=db, analysis_id=analysis_id)
+    if not detail:
+        return None
+    return {
+        "analysis_id": detail.id,
+        "is_demo": detail.is_demo,
+        "status": detail.status,
+        "dex_summary": detail.dex_summary,
+        "code_evidence": [ev.model_dump() for ev in detail.code_evidence],
+        "note": (
+            "Static DEX bytecode references indicate code presence only — they do NOT prove "
+            "runtime invocation or actual data transmission."
+        ),
+    }
+
+
+def get_analysis_sdks(db: Session, analysis_id: str) -> dict[str, Any] | None:
+    detail = get_analysis_detail(db=db, analysis_id=analysis_id)
+    if not detail:
+        return None
+    return {
+        "analysis_id": detail.id,
+        "is_demo": detail.is_demo,
+        "status": detail.status,
+        "total": len(detail.sdks),
+        "items": [s.model_dump() for s in detail.sdks],
+        "note": (
+            "SDK detections identify known library signatures neutrally. Presence of an analytics "
+            "or advertising SDK is not proof of malicious behavior."
+        ),
+    }
+
+
+def get_analysis_identity(db: Session, analysis_id: str) -> dict[str, Any] | None:
+    detail = get_analysis_detail(db=db, analysis_id=analysis_id)
+    if not detail:
+        return None
+    return {
+        "analysis_id": detail.id,
+        "is_demo": detail.is_demo,
+        "status": detail.status,
+        "package_name": detail.package_name,
+        "app_label": detail.app_label,
+        "identity": detail.identity,
     }

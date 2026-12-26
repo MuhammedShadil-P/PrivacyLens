@@ -16,9 +16,12 @@ from app.schemas.analysis import (
 from app.services.analysis_service import (
     enqueue_analysis_job,
     get_analysis_detail,
+    get_analysis_dex,
+    get_analysis_identity,
     get_analysis_intelligence,
     get_analysis_metadata,
     get_analysis_permissions,
+    get_analysis_sdks,
     get_analysis_status,
     list_analyses,
     retry_analysis_job,
@@ -88,6 +91,30 @@ def read_analysis_metadata(
 @router.get("/{analysis_id}/intelligence")
 def read_analysis_intelligence(analysis_id: str, db: Session = Depends(get_db)) -> dict:
     result = get_analysis_intelligence(db=db, analysis_id=analysis_id)
+    if not result:
+        raise HTTPException(status_code=404, detail="Analysis record not found.")
+    return result
+
+
+@router.get("/{analysis_id}/dex")
+def read_analysis_dex(analysis_id: str, db: Session = Depends(get_db)) -> dict:
+    result = get_analysis_dex(db=db, analysis_id=analysis_id)
+    if not result:
+        raise HTTPException(status_code=404, detail="Analysis record not found.")
+    return result
+
+
+@router.get("/{analysis_id}/sdks")
+def read_analysis_sdks(analysis_id: str, db: Session = Depends(get_db)) -> dict:
+    result = get_analysis_sdks(db=db, analysis_id=analysis_id)
+    if not result:
+        raise HTTPException(status_code=404, detail="Analysis record not found.")
+    return result
+
+
+@router.get("/{analysis_id}/identity")
+def read_analysis_identity(analysis_id: str, db: Session = Depends(get_db)) -> dict:
+    result = get_analysis_identity(db=db, analysis_id=analysis_id)
     if not result:
         raise HTTPException(status_code=404, detail="Analysis record not found.")
     return result

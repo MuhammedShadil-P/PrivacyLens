@@ -711,6 +711,131 @@ export function ReportDetailPage() {
 
       {/* Real Phase 2 Components */}
       {isReal && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <FileCode2 className="h-4 w-4 text-accent" />
+                DEX Static Evidence ({report.code_evidence.length})
+              </CardTitle>
+              <CardDescription>
+                Static bytecode references only — never proof of runtime execution or transmission.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs">
+              {report.dex_summary && (
+                <div className="flex flex-wrap gap-2">
+                  <Badge variant={sectionBadgeVariant(report.dex_summary.status)}>
+                    DEX: {report.dex_summary.status}
+                  </Badge>
+                  <Badge variant="outline">{report.dex_summary.dex_count} file(s)</Badge>
+                  {report.dex_summary.total_classes_seen > 0 && (
+                    <Badge variant="outline">
+                      {report.dex_summary.total_classes_seen} classes
+                    </Badge>
+                  )}
+                </div>
+              )}
+              {report.code_evidence.length === 0 ? (
+                <p className="text-muted-foreground">
+                  {report.dex_summary?.status === 'unavailable'
+                    ? 'No classes*.dex entries found inside this archive.'
+                    : 'No matched static API references extracted.'}
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {report.code_evidence.map((ev) => (
+                    <div key={ev.id} className="rounded-xl border border-border/70 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-foreground">{ev.category}</span>
+                        <Badge variant="outline">{ev.source}</Badge>
+                      </div>
+                      <code className="mt-1 block break-all text-[11px] text-foreground">
+                        {ev.api_signature}
+                      </code>
+                      <p className="mt-1 text-muted-foreground">{ev.evidence_note}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <div className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Blocks className="h-4 w-4 text-accent" />
+                  Detected SDKs &amp; Libraries ({report.sdks.length})
+                </CardTitle>
+                <CardDescription>
+                  Signature-based matches; presence of an analytics or ad SDK is not proof of malice.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2.5 text-xs">
+                {report.sdks.length === 0 ? (
+                  <p className="text-muted-foreground">No known SDK signatures detected.</p>
+                ) : (
+                  report.sdks.map((sdk) => (
+                    <div key={sdk.id} className="rounded-xl border border-border/70 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-foreground">{sdk.sdk_name}</span>
+                        <div className="flex gap-1">
+                          <Badge variant="accent">{sdk.sdk_category}</Badge>
+                          <Badge variant="outline">{sdk.confidence}</Badge>
+                        </div>
+                      </div>
+                      <p className="mt-1 text-muted-foreground">{sdk.privacy_note}</p>
+                      {isAdvanced && sdk.matched_evidence && (
+                        <code className="mt-1 block break-all text-[10px] text-muted-foreground">
+                          {sdk.matched_evidence}
+                        </code>
+                      )}
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+
+            {report.identity && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Fingerprint className="h-4 w-4 text-accent" />
+                    App Identity &amp; Clone Watch
+                  </CardTitle>
+                  <CardDescription>{report.identity.note}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2.5 text-xs">
+                  <Badge
+                    variant={
+                      report.identity.status === 'matches_reference'
+                        ? 'success'
+                        : report.identity.status === 'clone_indicator_review'
+                          ? 'warning'
+                          : 'outline'
+                    }
+                  >
+                    {report.identity.status.replace(/_/g, ' ')}
+                  </Badge>
+                  {report.identity.best_match?.findings?.map((f, idx) => (
+                    <div key={idx} className="rounded-xl border border-border/70 p-2.5">
+                      <p className="font-medium text-foreground">{f.label}</p>
+                      <p className="text-muted-foreground">{f.detail}</p>
+                    </div>
+                  ))}
+                  <p className="text-[11px] text-muted-foreground">
+                    {report.identity.best_match?.uncertainty_note}
+                  </p>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Real Phase 2 Components */}
+      {isReal && (
         <Card>
           <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>

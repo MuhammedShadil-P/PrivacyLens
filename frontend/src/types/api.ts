@@ -215,6 +215,90 @@ export interface SDKDetection {
   vendor: string | null;
   privacy_note: string;
   confidence: string;
+  matched_evidence?: string | null;
+  doc_url?: string | null;
+  source?: string | null;
+}
+
+export interface CodeEvidenceItem {
+  id: string;
+  category: string;
+  api_signature: string;
+  indicator_type: string;
+  matched_class: string | null;
+  dex_file: string | null;
+  evidence_note: string;
+  confidence: string;
+  source: string;
+}
+
+export interface DexSummary {
+  status: string;
+  dex_count: number;
+  total_dex_bytes: number;
+  total_classes_seen: number;
+  dex_files: Array<{
+    filename: string;
+    size_bytes: number;
+    class_count: number | null;
+    parser_mode: string;
+    status: string;
+    note?: string | null;
+  }>;
+  package_prefixes_count: number;
+  code_evidence_count: number;
+  notes: string[];
+}
+
+export interface IdentityFinding {
+  code: string;
+  label: string;
+  severity: string;
+  detail: string;
+}
+
+export interface IdentityComparisonPayload {
+  status: string;
+  reference_name: string | null;
+  reference_package: string | null;
+  name_similarity: number;
+  package_similarity: number;
+  package_matches: boolean | null;
+  certificate_matches: boolean | null;
+  findings: IdentityFinding[];
+  uncertainty_note: string;
+  confidence: string;
+  reference_id?: string;
+  is_demo?: boolean;
+}
+
+export interface IdentityAnalysisPayload {
+  status: string;
+  best_match: IdentityComparisonPayload;
+  comparisons: IdentityComparisonPayload[];
+  note: string;
+}
+
+export interface IdentityReferenceItem {
+  id: string;
+  package_name: string;
+  display_name: string;
+  developer_name: string | null;
+  expected_cert_sha256: string | null;
+  distribution_source: string;
+  verification_status: string;
+  notes: string | null;
+  is_demo: boolean;
+}
+
+export interface SDKCatalogItem {
+  sdk_id: string;
+  sdk_name: string;
+  category: string;
+  vendor: string;
+  prefixes: string[];
+  purpose_note: string;
+  doc_url: string;
 }
 
 export interface VersionHistoryItem {
@@ -327,10 +411,13 @@ export interface AnalysisDetailResponse {
   extraction_status: Record<string, string>;
   limitations: string[];
   intelligence: PrivacyIntelligencePayload | null;
+  dex_summary: DexSummary | null;
+  identity: IdentityAnalysisPayload | null;
   risk_assessment: RiskAssessment | null;
   permissions: DeclaredPermission[];
   components: APKComponentItem[];
   certificates: APKCertificateItem[];
+  code_evidence: CodeEvidenceItem[];
   sdks: SDKDetection[];
   version_history: VersionHistoryItem[];
 }

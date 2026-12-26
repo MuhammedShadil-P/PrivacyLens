@@ -135,6 +135,46 @@ class SigningInfoResult:
 
 
 @dataclass
+class DexFileSummary:
+    """Metadata for one classes*.dex entry inside an APK archive."""
+
+    filename: str
+    size_bytes: int
+    class_count: Optional[int] = None
+    parser_mode: str = "androguard_dex"
+    status: ExtractionStatus = "extracted"
+    note: Optional[str] = None
+
+
+@dataclass
+class CodeEvidenceEntry:
+    """Static API or behavior indicator found in DEX bytes (NOT proof of execution)."""
+
+    category: str
+    api_signature: str
+    indicator_type: str = "api_reference"
+    matched_class: Optional[str] = None
+    dex_file: Optional[str] = None
+    evidence_note: str = ""
+    confidence: str = "medium"
+    source: str = "androguard_dex"
+
+
+@dataclass
+class DexInspectionResult:
+    """Aggregated Phase 4 static DEX inspection summary."""
+
+    status: SectionStatus = "unavailable"
+    dex_count: int = 0
+    total_dex_bytes: int = 0
+    total_classes_seen: int = 0
+    dex_files: list[DexFileSummary] = field(default_factory=list)
+    package_prefixes: list[str] = field(default_factory=list)
+    code_evidence: list[CodeEvidenceEntry] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+
+@dataclass
 class ApkAnalysisPayload:
     """Top-level JSON-serializable output produced by the isolated analyzer runner."""
 
@@ -161,6 +201,7 @@ class ApkAnalysisPayload:
     permissions: list[PermissionEntry] = field(default_factory=list)
     components: list[ComponentEntry] = field(default_factory=list)
     signing: SigningInfoResult = field(default_factory=SigningInfoResult)
+    dex: DexInspectionResult = field(default_factory=DexInspectionResult)
     extraction_status: dict[str, SectionStatus] = field(default_factory=dict)
     limitations: list[str] = field(default_factory=list)
 

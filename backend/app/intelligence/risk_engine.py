@@ -158,13 +158,14 @@ def evaluate_privacy_intelligence(
     app_description: Optional[str] = None,
     has_certificate_metadata: bool = False,
     has_version_metadata: bool = False,
+    has_dex_evidence: bool = False,
+    has_sdk_scan: bool = False,
     weights: RiskWeights = DEFAULT_RISK_WEIGHTS,
 ) -> PrivacyIntelligenceReport:
-    """Compute transparent, deterministic Phase 3 privacy intelligence & confidence."""
+    """Compute transparent, deterministic Phase 3/4 privacy intelligence & confidence."""
     limitations = [
         "Risk weights are configurable prioritization heuristics, not scientifically validated predictors of malice.",
-        "Declared permissions do not prove runtime execution or actual data transmission.",
-        "DEX code evidence and SDK detection are scheduled for Phase 4 and are not factored in yet.",
+        "Declared permissions and static DEX references do not prove runtime execution or actual data transmission.",
     ]
 
     missing_evidence: list[str] = []
@@ -196,7 +197,10 @@ def evaluate_privacy_intelligence(
     if not has_version_metadata:
         missing_evidence.append("Version metadata missing.")
 
-    missing_evidence.append("DEX bytecode and SDK evidence unavailable (planned for Phase 4).")
+    if not has_dex_evidence:
+        missing_evidence.append("DEX bytecode evidence unavailable (no parseable classes*.dex found).")
+    if not has_sdk_scan:
+        missing_evidence.append("SDK signature scan unavailable for this artifact.")
 
     unique_perms = list(dict.fromkeys(p.strip() for p in declared_permissions if p and p.strip()))
     enriched: list[EnrichedPermissionItem] = []
@@ -267,8 +271,8 @@ def evaluate_privacy_intelligence(
         bool(app_description),
         bool(has_certificate_metadata),
         bool(has_version_metadata),
-        False,  # DEX evidence (Phase 4)
-        False,  # SDK evidence (Phase 4)
+        bool(has_dex_evidence),
+        bool(has_sdk_scan),
     ]
     evidence_coverage_pct = round((sum(1 for s in coverage_signals if s) / len(coverage_signals)) * 100)
     confidence_score = min(90, max(20, evidence_coverage_pct + (10 if manifest_present else 0)))

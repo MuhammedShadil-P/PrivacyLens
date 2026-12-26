@@ -7,10 +7,10 @@ def test_get_and_update_settings(client: TestClient) -> None:
     initial = client.get("/api/v1/settings")
     assert initial.status_code == 200
     body = initial.json()
-    assert body["phase"] == "phase-3"
+    assert body["phase"] == "phase-4"
     assert body["theme_mode"] == "system"
     assert body["experience_mode"] == "simple"
-    assert body["analysis_engine_status"] == "active_phase_3"
+    assert body["analysis_engine_status"] == "active_phase_4"
 
     updated = client.patch("/api/v1/settings", json={"theme_mode": "dark", "experience_mode": "advanced"})
     assert updated.status_code == 200

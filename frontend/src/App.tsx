@@ -22,6 +22,12 @@ const SearchPage = lazy(() =>
 const PermissionsPage = lazy(() =>
   import('@/pages/PermissionsPage').then((m) => ({ default: m.PermissionsPage }))
 );
+const SDKIntelligencePage = lazy(() =>
+  import('@/pages/SDKIntelligencePage').then((m) => ({ default: m.SDKIntelligencePage }))
+);
+const IdentityWatchPage = lazy(() =>
+  import('@/pages/IdentityWatchPage').then((m) => ({ default: m.IdentityWatchPage }))
+);
 const SampleReportsPage = lazy(() =>
   import('@/pages/SampleReportsPage').then((m) => ({ default: m.SampleReportsPage }))
 );
@@ -96,6 +102,22 @@ export function App() {
                   element={
                     <AppLayout>
                       <PermissionsPage />
+                    </AppLayout>
+                  }
+                />
+                <Route
+                  path="/sdks"
+                  element={
+                    <AppLayout>
+                      <SDKIntelligencePage />
+                    </AppLayout>
+                  }
+                />
+                <Route
+                  path="/identity"
+                  element={
+                    <AppLayout>
+                      <IdentityWatchPage />
                     </AppLayout>
                   }
                 />

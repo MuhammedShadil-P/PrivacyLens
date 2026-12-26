@@ -16,6 +16,7 @@ from app.models import (
     AnalysisResult,
     Application,
     DeclaredPermission,
+    IdentityReference,
     Report,
     RiskAssessment,
     SDKDetection,
@@ -418,8 +419,51 @@ def seed_database(db: Session) -> dict[str, int]:
         )
         created_apps += 1
 
+    demo_references = [
+        (
+            "com.demo.simplecalculator",
+            "Simple Calculator (DEMO)",
+            "PrivacyLens Illustrative Labs",
+            "a" * 64,
+            "Illustrative DEMO reference fingerprint only — NOT a real publisher key.",
+        ),
+        (
+            "com.demo.photoeditor",
+            "Photo Editor (DEMO)",
+            "PrivacyLens Illustrative Labs",
+            "b" * 64,
+            "Illustrative DEMO reference fingerprint only — NOT a real publisher key.",
+        ),
+        (
+            "com.demo.navigationapp",
+            "Navigation Application (DEMO)",
+            "PrivacyLens Illustrative Labs",
+            "c" * 64,
+            "Illustrative DEMO reference fingerprint only — NOT a real publisher key.",
+        ),
+    ]
+    created_refs = 0
+    for pkg, name, dev, cert_fp, note in demo_references:
+        exists_ref = db.scalar(
+            select(IdentityReference).where(IdentityReference.package_name == pkg)
+        )
+        if not exists_ref:
+            db.add(
+                IdentityReference(
+                    package_name=pkg,
+                    display_name=name,
+                    developer_name=dev,
+                    expected_cert_sha256=cert_fp,
+                    distribution_source="DEMO",
+                    verification_status="demo",
+                    notes=note,
+                    is_demo=True,
+                )
+            )
+            created_refs += 1
+
     db.commit()
-    return {"created_demo_apps": created_apps}
+    return {"created_demo_apps": created_apps, "created_demo_references": created_refs}
 
 
 def main() -> None:

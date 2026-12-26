@@ -95,6 +95,21 @@ class SDKDetectionSchema(ORMBaseSchema):
     vendor: Optional[str] = None
     privacy_note: str
     confidence: str
+    matched_evidence: Optional[str] = None
+    doc_url: Optional[str] = None
+    source: Optional[str] = None
+
+
+class CodeEvidenceSchema(ORMBaseSchema):
+    id: str
+    category: str
+    api_signature: str
+    indicator_type: str
+    matched_class: Optional[str] = None
+    dex_file: Optional[str] = None
+    evidence_note: str
+    confidence: str
+    source: str
 
 
 class VersionHistorySchema(ORMBaseSchema):
@@ -244,9 +259,12 @@ class AnalysisDetailResponse(BaseModel):
     extraction_status: dict[str, str] = {}
     limitations: list[str] = []
     intelligence: Optional[dict[str, Any]] = None
+    dex_summary: Optional[dict[str, Any]] = None
+    identity: Optional[dict[str, Any]] = None
     risk_assessment: Optional[RiskAssessmentSchema] = None
     permissions: list[DeclaredPermissionSchema] = []
     components: list[APKComponentSchema] = []
     certificates: list[APKCertificateSchema] = []
+    code_evidence: list[CodeEvidenceSchema] = []
     sdks: list[SDKDetectionSchema] = []
     version_history: list[VersionHistorySchema] = []

@@ -1,72 +1,45 @@
-# PrivacyLens Architecture (Phase 3 — Privacy Intelligence + Celery/Redis Queue)
+# PrivacyLens Architecture (Phase 4 — Advanced Security Intelligence)
 
 ## Architecture Style: Modular Monolith + Celery/Redis + Dedicated Non-Root Analyzer Worker
 
-PrivacyLens extends the Phase 1/2 modular monolith with a lightweight Redis broker + Celery task queue on the internal-only Docker network (`privacylens-analysis-net`) and deterministic Phase 3 Privacy Intelligence modules (`backend/app/intelligence/`). Untrusted APK parsing remains isolated inside the non-root `analyzer-worker` container.
+PrivacyLens builds on the Phase 1–3 architecture by adding bounded static DEX bytecode inspection (`backend/app/analyzer/dex_inspector.py`), neutral SDK signature detection (`backend/app/intelligence/sdk_detector.py`), and App Identity & Clone Watch comparison (`backend/app/intelligence/identity.py`) — all executed without running or importing untrusted APK/DEX code.
 
 ```text
 Browser (http://localhost:5173)
-  │  Simple Mode / Advanced Mode toggle (localStorage + PATCH /api/v1/settings)
+  │  Simple / Advanced Mode toggle (localStorage + PATCH /api/v1/settings)
+  │  Routes: /, /dashboard, /upload, /search, /permissions, /sdks, /identity, /reports, /reports/:id
   ▼
 Frontend (React + TypeScript + Vite + Tailwind CSS)
-  │  Axios + TanStack Query (/api/v1)
   ▼
-Backend API (FastAPI + Pydantic v2 + SQLAlchemy 2.0 + Alembic)
-  │  Validates uploads, computes SHA-256, stores on apk_uploads (0640, GID 10001)
-  │  Creates AnalysisJob (status="queued") — NEVER parses APKs in-process
-  │  Dispatches privacylens.analyze_apk_job via Celery (QUEUE_BACKEND=celery)
+Backend API (FastAPI + Pydantic v2 + SQLAlchemy 2.0 + Alembic 0004)
   ├── PostgreSQL 16 (privacylens-net + privacylens-analysis-net)
   ├── Redis 7 Alpine (privacylens-analysis-net ONLY, maxmemory 64m, no exposed ports)
   └── apk_uploads volume (RW in backend, RO :ro in analyzer-worker)
          ▲
-         │ read-only binary mount + internal-only DB/Redis network
          ▼
-analyzer-worker (Celery --concurrency=1, UID/GID 10001, read_only: true,
-                 cap_drop: ALL, mem: 512m, cpus: 1.0, pids: 128)
-  │  Claims queued job (SELECT ... FOR UPDATE SKIP LOCKED)
+analyzer-worker (Celery --concurrency=1, UID/GID 10001, read_only: true, cap_drop: ALL, 512m)
   │  Spawns short-lived subprocess: python -m app.analyzer.runner
   │    • NO DATABASE_URL, REDIS_URL, or secrets in subprocess env
-  │    • POSIX resource.setrlimit (memory, CPU, output size) + hard wall timeout
-  │    • Writes structured JSON to /tmp (noexec,nosuid,nodev,64m)
-  │    • Never executes, installs, or imports APK code
-  │  If status in (completed, partial): runs Phase 3 Privacy Intelligence
-  │    (withholds score & RiskAssessment row if failed or manifest missing/unknown)
+  │    • Manifest, metadata, permissions, components, certificates, SHA-256
+  │    • Phase 4 bounded DEX static inspection (≤8 files, ≤16 MiB/file, Androguard DEX + safe string-scan fallback)
+  │  If status in (completed, partial): runs Phase 3 intelligence + Phase 4 SDK detector + Identity Watch
+  │  Omits RiskAssessment / intelligence_json / sensitive_permissions on failed jobs
   ▼
-Persists real results (is_demo=false) → AnalysisResult, DeclaredPermission,
-APKComponent, APKCertificate, RiskAssessment (if not failed), Report (if not failed)
+Persists: AnalysisResult, DeclaredPermission, APKComponent, APKCertificate,
+          CodeEvidence, SDKDetection, RiskAssessment, Report
 ```
 
-## Static Analyzer Modules (`backend/app/analyzer/`)
+## Phase 4 Modules
 | Module | Responsibility |
 |---|---|
-| `models.py` | Pure dataclass output structures (no SQLAlchemy dependency) |
-| `validator.py` | Bounds, ZIP magic header, Zip-Slip, entry count, ZIP-bomb, manifest size/presence check |
-| `fingerprint.py` | Streaming SHA-256 digest & exact file size |
-| `manifest_parser.py` | Binary AXML (Androguard) + plain XML fallback parsing for `AndroidManifest.xml` |
-| `metadata_extractor.py` | Evidence-backed metadata fields (`extracted` vs `unavailable`; no fabricated defaults) |
-| `permission_extractor.py` | Exact declared permission strings, deduplication + occurrence count |
-| `component_extractor.py` | Activities, services, receivers, providers, determinable `exported` state, permissions, intent-filters |
-| `certificate_extractor.py` | Signing schemes (`v1`/`v2`/`v3`/`v3.1`) and X.509 certificate metadata via `asn1crypto` |
-| `orchestrator.py` | Coordinates modules, computes section extraction statuses, attaches honest limitations |
-| `runner.py` | Subprocess entrypoint with OS `setrlimit` caps |
-| `worker.py` | Job claiming (`process_one_job` / `process_specific_job`), stripped-env subprocess timeout, Phase 3 persistence |
+| `backend/app/analyzer/dex_inspector.py` | Bounded static `classes*.dex` inventory, Androguard `DEX` parser + safe raw descriptor/string fallback, 19 static API/pattern rules (preserves up to 5 package segments excluding class name) |
+| `backend/app/intelligence/sdk_detector.py` | 21 neutral SDK signatures across 6 categories (Analytics, Advertising, Crash reporting, Attribution, Networking, Social integration); strict prefix matching (`c == p or c.startswith(p + ".")`) prevents sibling namespace false positives |
+| `backend/app/intelligence/identity.py` | Deterministic comparison of display name similarity, package ID equality/similarity, and signing cert SHA-256 fingerprint against `IdentityReference` records with explicit uncertainty notes |
+| `backend/app/api/v1/endpoints/security_intel.py` | `/sdks/catalog`, `/identity/references` (`GET`/`POST`), `/identity/compare` (`POST`) |
+| `backend/alembic/versions/0004_phase4_security_intel.py` | Adds `code_evidence`, `identity_references`, `analysis_results.{dex_summary_json,identity_json}`, `sdk_detections.{matched_evidence,doc_url,source}` |
 
-## Privacy Intelligence Modules (`backend/app/intelligence/`)
-| Module | Responsibility |
-|---|---|
-| `__init__.py` | `INTELLIGENCE_METHODOLOGY_VERSION = "privacy-intel-v1"` |
-| `permission_catalog.py` | Neutral reference catalog (~35 Android permissions across all categories) + honest `is_known=False` fallback |
-| `purpose_matcher.py` | Auditable rule engine (`potentially_relevant`, `contextual_review`, `unexpected_for_category`, `insufficient_context`) with reasoning, evidence, confidence, missing info, limitations |
-| `risk_engine.py` | Deterministic configurable `RiskWeights` (40/30/15/15), 6 notable permission combinations, confidence & evidence coverage; withholds score (`insufficient_evidence`, `score=None`) whenever `manifest_present is not True` |
-| `explanations.py` | Grounded Simple Mode & Advanced Mode summaries generated strictly from computed findings |
-
-## Queue Layer (`backend/app/workers/`, `backend/app/services/queue_dispatcher.py`)
-- `celery_app.py` — Configures Celery with `REDIS_URL`, `task_acks_late=True`, `worker_prefetch_multiplier=1`, and 2s Redis socket timeouts so broker outages never hang HTTP requests.
-- `tasks.py` — `privacylens.analyze_apk_job` task (`max_retries=0`) calling `process_specific_job()`.
-- `queue_dispatcher.py` — Dispatches to Celery when `QUEUE_BACKEND=celery` (`retry=False`) and falls back to `db` mode in tests (`conftest.py`). When broker dispatch fails in Celery mode, the API honestly updates `job.status_message` so users can retry once Redis is reachable.
-
-## Supported Capabilities & Known Limitations
-- **Supported:** Binary AXML + ZIP APKs, v1/v2/v3/v3.1 signing metadata presence, X.509 DER parsing, Phase 3 permission knowledge catalog, contextual purpose matching, explainable deterministic risk/confidence assessment, Simple & Advanced Mode UX.
-- **Unsupported / Deferred:** Split APKs / App Bundles (`.aab`/`.apks`), `resources.arsc` localization, DEX bytecode inspection (Phase 4), SDK/tracker detection (Phase 4), Clone Watch & identity comparison (Phase 4), Comparison Studio & Privacy Timeline & PDF export (Phase 5), multi-tenant authentication & authorization (Phase 6), AI assistant (Phase 6).
-- **Queue fallback caveat:** The Docker `analyzer-worker` runs as a Celery consumer listening to Redis rather than polling PostgreSQL. If Redis restarts or is temporarily unreachable during upload, the job stays `queued` in PostgreSQL with an explicit broker-dispatch warning until retried.
-- **Isolation caveat:** Docker containers share the host Linux kernel (WSL2 on Windows). While `analyzer-worker` applies non-root UID, `read_only`, `cap_drop: ALL`, `no-new-privileges`, `internal: true` network, `:ro` upload mount, memory/CPU/PID limits, and stripped-env subprocess timeouts, **Docker alone does not guarantee complete sandbox isolation**. Production internet-facing deployments should pair this design with gVisor/Kata/Firecracker microVMs and upload rate limiting.
+## Supported Capabilities & Limitations
+- **Supported:** Binary AXML + ZIP APKs, v1/v2/v3/v3.1 signing metadata, X.509 DER parsing, Phase 3 permission library & purpose matching & explainable risk/confidence, Phase 4 static DEX API evidence, 21-SDK catalog & detection, App Identity & Clone Watch comparisons.
+- **Deferred (Phases 5–6):** Comparison Studio, Privacy Timeline diffing, PDF reports, multi-tenant auth & authorization, Ask PrivacyLens AI.
+- **Isolation caveat:** Docker shares the host Linux kernel (WSL2 on Windows); pair with microVM sandboxing (gVisor/Kata/Firecracker) before public internet exposure.
+- **Honesty caveats:** Static DEX references never prove runtime invocation or transmission. Similar names or differing certs are review indicators, never proof of cloning or malice.

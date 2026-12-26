@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
+  Blocks,
   FileText,
+  Fingerprint,
   KeyRound,
   LayoutDashboard,
   Menu,
@@ -21,6 +23,8 @@ const NAV_ITEMS = [
   { to: '/upload', label: 'APK Upload', icon: Upload },
   { to: '/search', label: 'App Search', icon: Search },
   { to: '/permissions', label: 'Permissions', icon: KeyRound },
+  { to: '/sdks', label: 'SDK Intel', icon: Blocks },
+  { to: '/identity', label: 'Identity Watch', icon: Fingerprint },
   { to: '/reports', label: 'Reports', icon: FileText },
 ];
 
@@ -62,11 +66,11 @@ export function AppLayout({ children }: { children: ReactNode }) {
           <div className="rounded-xl border border-violet-500/20 bg-accent-soft/60 p-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-violet-700 dark:text-violet-300">
               <ShieldCheck className="h-3.5 w-3.5" />
-              Phase 3 Intelligence
+              Phase 4 Security Intel
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-              Celery/Redis isolated analyzer + permission library, purpose matching &amp; risk
-              heuristics.
+              DEX static evidence, SDK signatures &amp; App Identity Clone Watch inside the isolated
+              worker.
             </p>
           </div>
           <div className="flex items-center justify-between gap-2">

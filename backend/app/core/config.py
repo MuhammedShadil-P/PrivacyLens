@@ -19,8 +19,8 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "PrivacyLens"
-    app_version: str = "0.3.0"
-    app_phase: str = "phase-3"
+    app_version: str = "0.4.0"
+    app_phase: str = "phase-4"
     environment: str = "development"
     log_level: str = "INFO"
     demo_mode_enabled: bool = True

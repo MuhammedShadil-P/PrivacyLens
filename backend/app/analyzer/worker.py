@@ -28,26 +28,31 @@ from app.core.logging import configure_logging
 from app.database.base import utc_now
 from app.database.session import SessionLocal
 from app.intelligence.explanations import build_dual_mode_explanations
+from app.intelligence.identity import evaluate_against_references
 from app.intelligence.risk_engine import evaluate_privacy_intelligence
+from app.intelligence.sdk_detector import detect_sdks
 from app.models import (
     APKCertificate,
     APKComponent,
     APKFile,
     AnalysisJob,
     AnalysisResult,
+    CodeEvidence,
     DeclaredPermission,
+    IdentityReference,
     Report,
     RiskAssessment,
+    SDKDetection,
 )
 
 logger = logging.getLogger("privacylens.worker")
 
 PHASE2_REAL_DISCLAIMER = (
-    "REAL STATIC ANALYSIS (Phase 2 + Phase 3 Intelligence) — Extracted directly from the uploaded "
-    "APK archive without executing, installing, or launching it. Declared permissions do not prove "
-    "runtime usage or malicious intent, risk weights are configurable prioritization heuristics "
-    "(not proof of malice), and certificate presence does not prove trustworthiness. DEX analysis, "
-    "SDK detection, and clone comparison are scheduled for Phase 4."
+    "REAL STATIC ANALYSIS (Phases 2–4: Static APK + Privacy Intelligence + DEX/SDK/Identity) — "
+    "Extracted directly from the uploaded APK archive without executing, installing, or launching it. "
+    "Declared permissions and static DEX code references do not prove runtime usage or malicious intent, "
+    "risk weights are configurable prioritization heuristics, and certificate presence does not prove "
+    "trustworthiness. Comparison Studio, PDF reports, and AI explanations are scheduled for Phases 5–6."
 )
 
 _SHUTDOWN = False
@@ -196,23 +201,76 @@ def persist_analysis_payload(
     certificates = signing.get("certificates") or []
     limitations = payload.get("limitations") or []
     extraction_status = payload.get("extraction_status") or {}
+    dex_payload = payload.get("dex") or {}
+    dex_status = dex_payload.get("status", "unavailable")
+    dex_prefixes = dex_payload.get("package_prefixes") or []
+    dex_evidence = dex_payload.get("code_evidence") or []
 
     sha256_hash = fingerprint.get("sha256_hash") or (apk_file.sha256_hash if apk_file else None)
     file_size = fingerprint.get("file_size_bytes") or (apk_file.file_size_bytes if apk_file else None)
 
-    # Compute deterministic Phase 3 Privacy Intelligence from real extracted evidence
+    # Compute deterministic Phase 3/4 Privacy & Security Intelligence from real extracted evidence
     # Only evaluate/persist intelligence when the analysis did not fail outright.
     intel = None
     intel_dict: dict[str, Any] | None = None
     enriched_map: dict[str, Any] = {}
     sensitive_count: int | None = None
+    detected_sdks: list[Any] = []
+    identity_dict: dict[str, Any] | None = None
+    dex_summary_dict: dict[str, Any] | None = None
+
     if normalized_status in ("completed", "partial"):
         perm_names = [
             str(p.get("permission_name", "")).strip() for p in permissions if p.get("permission_name")
         ]
+        comp_names = [str(c.get("name", "")) for c in components if c.get("name")]
+        meta_keys = [str(m.get("name", "")) for m in (payload.get("application_metadata") or []) if m.get("name")]
+        detected_sdks = detect_sdks(
+            package_prefixes=dex_prefixes,
+            manifest_components=comp_names,
+            manifest_metadata_keys=meta_keys,
+        )
+        has_dex_evidence = dex_status in ("complete", "partial")
+        has_sdk_scan = bool(has_dex_evidence or comp_names or meta_keys)
+
+        dex_summary_dict = {
+            "status": dex_status,
+            "dex_count": int(dex_payload.get("dex_count", 0)),
+            "total_dex_bytes": int(dex_payload.get("total_dex_bytes", 0)),
+            "total_classes_seen": int(dex_payload.get("total_classes_seen", 0)),
+            "dex_files": dex_payload.get("dex_files") or [],
+            "package_prefixes_count": len(dex_prefixes),
+            "code_evidence_count": len(dex_evidence),
+            "notes": dex_payload.get("notes") or [],
+        }
+
         has_cert = any(c.get("status") == "extracted" for c in certificates)
+        first_cert_sha256 = next(
+            (c.get("sha256_fingerprint") for c in certificates if c.get("status") == "extracted" and c.get("sha256_fingerprint")),
+            None,
+        )
         has_version = bool(payload.get("version_name") or payload.get("version_code") is not None)
         linked_app = job.application
+
+        ref_rows = db.scalars(select(IdentityReference)).all()
+        ref_dicts = [
+            {
+                "id": r.id,
+                "package_name": r.package_name,
+                "display_name": r.display_name,
+                "expected_cert_sha256": r.expected_cert_sha256,
+                "verification_status": r.verification_status,
+                "is_demo": r.is_demo,
+            }
+            for r in ref_rows
+        ]
+        identity_dict = evaluate_against_references(
+            target_name=payload.get("app_label") or (apk_file.original_filename if apk_file else None),
+            target_package=payload.get("package_name"),
+            target_cert_sha256=first_cert_sha256,
+            references=ref_dicts,
+        )
+
         intel = evaluate_privacy_intelligence(
             declared_permissions=perm_names,
             manifest_present=payload.get("manifest_present"),
@@ -220,6 +278,8 @@ def persist_analysis_payload(
             app_description=linked_app.description if linked_app else None,
             has_certificate_metadata=has_cert,
             has_version_metadata=has_version,
+            has_dex_evidence=has_dex_evidence,
+            has_sdk_scan=has_sdk_scan,
         )
         dual_explanations = build_dual_mode_explanations(
             intel,
@@ -256,7 +316,7 @@ def persist_analysis_payload(
         disclaimer=PHASE2_REAL_DISCLAIMER,
         total_permissions=len(permissions),
         sensitive_permissions=sensitive_count,
-        detected_sdks_count=0,  # Phase 4 feature
+        detected_sdks_count=len(detected_sdks),
         total_components=len(components),
         total_certificates=len(certificates),
         metadata_json=json.dumps(payload.get("metadata_fields") or []),
@@ -272,10 +332,42 @@ def persist_analysis_payload(
         application_flags_json=json.dumps(payload.get("application_flags") or {}),
         application_metadata_json=json.dumps(payload.get("application_metadata") or []),
         intelligence_json=json.dumps(intel_dict) if intel_dict is not None else None,
+        dex_summary_json=json.dumps(dex_summary_dict) if dex_summary_dict is not None else None,
+        identity_json=json.dumps(identity_dict) if identity_dict is not None else None,
         is_demo=False,
     )
     db.add(result)
     db.flush()
+
+    for ev in dex_evidence:
+        db.add(
+            CodeEvidence(
+                analysis_result_id=result.id,
+                category=str(ev.get("category", "Other"))[:64],
+                api_signature=str(ev.get("api_signature", ""))[:220],
+                indicator_type=str(ev.get("indicator_type", "api_reference"))[:40],
+                matched_class=str(ev["matched_class"])[:300] if ev.get("matched_class") else None,
+                dex_file=str(ev["dex_file"])[:64] if ev.get("dex_file") else None,
+                evidence_note=str(ev.get("evidence_note", "")),
+                confidence=str(ev.get("confidence", "medium"))[:24],
+                source=str(ev.get("source", "androguard_dex"))[:48],
+            )
+        )
+
+    for sdk in detected_sdks:
+        db.add(
+            SDKDetection(
+                analysis_result_id=result.id,
+                sdk_name=sdk.sdk_name[:120],
+                sdk_category=sdk.category[:64],
+                vendor=sdk.vendor[:120],
+                privacy_note=sdk.privacy_note,
+                confidence=sdk.confidence[:24],
+                matched_evidence=sdk.matched_evidence,
+                doc_url=sdk.doc_url[:255],
+                source=sdk.source[:64],
+            )
+        )
 
     for perm in permissions:
         pname = str(perm.get("permission_name", "")).strip()[:220]
