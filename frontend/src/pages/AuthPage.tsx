@@ -42,7 +42,7 @@ export function AuthPage() {
   return (
     <div className="mx-auto max-w-md space-y-6">
       <PageHeader
-        eyebrow={<Badge variant="accent">Hybrid Accounts · Phase 6</Badge>}
+        eyebrow={<Badge variant="accent">Accounts</Badge>}
         title={tab === 'login' ? 'Sign in to PrivacyLens' : 'Create your account'}
         description="Accounts are optional — guest mode supports APK uploads, analysis, comparisons, PDF reports, and Ask PrivacyLens without registering."
       />

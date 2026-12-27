@@ -16,7 +16,7 @@ vi.mock('@/services/privacylensApi', async () => {
   };
 });
 
-describe('ReportDetailPage (Phase 2 real static report)', () => {
+describe('ReportDetailPage (real static report)', () => {
   it('renders real metadata, permissions, components, certificates, and limitations', async () => {
     vi.mocked(api.fetchAnalysisDetail).mockResolvedValueOnce({
       id: 'real-job-1',
@@ -51,7 +51,7 @@ describe('ReportDetailPage (Phase 2 real static report)', () => {
       file_size_bytes: 2048,
       manifest_present: true,
       summary: 'Static extraction completed: 1 declared permission(s).',
-      disclaimer: 'REAL STATIC ANALYSIS (Phase 2)',
+      disclaimer: 'REAL STATIC ANALYSIS',
       total_permissions: 1,
       sensitive_permissions: null,
       total_components: 1,

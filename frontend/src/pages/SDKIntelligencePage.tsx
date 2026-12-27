@@ -32,7 +32,7 @@ export function SDKIntelligencePage() {
   return (
     <div className="space-y-7">
       <PageHeader
-        eyebrow={<Badge variant="accent">SDK Intelligence · Phase 4</Badge>}
+        eyebrow={<Badge variant="accent">SDK Intelligence</Badge>}
         title="SDK &amp; Library Signature Catalog"
         description="Neutral reference catalog of analytics, advertising, crash reporting, attribution, networking, and social SDKs matched statically from DEX packages."
         actions={<ExperienceModeToggle />}

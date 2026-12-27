@@ -1,21 +1,25 @@
-"""Privacy Timeline service grouping real analyzed builds and DEMO version history (Phase 5).
+"""Privacy Timeline service grouping owned analyzed builds and DEMO version history.
 
 Never invents unreleased versions or claims an update occurred without stored evidence.
 """
 
-from collections import defaultdict
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import AnalysisJob, AnalysisResult, Application
 
 
-def _build_package_index(db: Session) -> dict[str, dict[str, Any]]:
+def _build_package_index(db: Session, owner_key: str | None = None) -> dict[str, dict[str, Any]]:
+    stmt = select(AnalysisJob)
+    if owner_key:
+        stmt = stmt.where(or_(AnalysisJob.is_demo.is_(True), AnalysisJob.owner_key == owner_key))
+    else:
+        stmt = stmt.where(AnalysisJob.is_demo.is_(True))
+
     jobs = db.scalars(
-        select(AnalysisJob)
-        .options(
+        stmt.options(
             joinedload(AnalysisJob.application).joinedload(Application.version_history),
             joinedload(AnalysisJob.apk_file),
             joinedload(AnalysisJob.result).joinedload(AnalysisResult.permissions),
@@ -99,8 +103,8 @@ def _build_package_index(db: Session) -> dict[str, dict[str, Any]]:
     return grouped
 
 
-def list_timeline_packages(db: Session) -> dict[str, Any]:
-    grouped = _build_package_index(db)
+def list_timeline_packages(db: Session, owner_key: str | None = None) -> dict[str, Any]:
+    grouped = _build_package_index(db, owner_key=owner_key)
     items = []
     for pkg, data in sorted(grouped.items(), key=lambda kv: (kv[1]["is_demo"], kv[0])):
         builds = data["builds"]
@@ -125,8 +129,12 @@ def list_timeline_packages(db: Session) -> dict[str, Any]:
     }
 
 
-def get_package_timeline(db: Session, package_name: str) -> dict[str, Any] | None:
-    grouped = _build_package_index(db)
+def get_package_timeline(
+    db: Session,
+    package_name: str,
+    owner_key: str | None = None,
+) -> dict[str, Any] | None:
+    grouped = _build_package_index(db, owner_key=owner_key)
     data = grouped.get(package_name)
     if not data:
         return None

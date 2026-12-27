@@ -14,6 +14,7 @@ import {
   KeyRound,
   Layers,
   Loader2,
+  Play,
   Printer,
   RefreshCw,
   ShieldAlert,
@@ -156,13 +157,22 @@ export function ReportDetailPage() {
           </a>
           {isReal && !isRunning && report.apk_file_id && (
             <Button
-              variant="outline"
+              variant={report.status === 'awaiting_start' ? 'primary' : 'outline'}
               size="sm"
               onClick={() => retryMutation.mutate(report.id)}
               disabled={retryMutation.isPending}
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Re-run Analysis
+              {report.status === 'awaiting_start' ? (
+                <>
+                  <Play className="h-3.5 w-3.5" />
+                  {retryMutation.isPending ? 'Starting…' : 'Start analysis'}
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Re-run Analysis
+                </>
+              )}
             </Button>
           )}
         </div>

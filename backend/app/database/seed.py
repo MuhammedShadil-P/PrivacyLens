@@ -27,7 +27,7 @@ from app.models import (
 logger = logging.getLogger("privacylens.seed")
 
 DEMO_DISCLAIMER = (
-    "DEMONSTRATION DATA ONLY — This record is an illustrative Phase 1 sample generated "
+    "DEMONSTRATION DATA ONLY — This record is an illustrative sample generated "
     "to showcase the PrivacyLens report format. It is NOT derived from real APK parsing. "
     "A permissions list alone never proves an application is malicious."
 )
@@ -48,7 +48,7 @@ DEMO_APPS = [
         "risk_score": 52.0,
         "risk_level": "review_recommended",
         "summary": "DEMO sample illustrating why a basic calculator declaring READ_CONTACTS warrants closer review (not proof of malice).",
-        "rationale": "Illustrative example generated with Phase 3 rule engine against a Calculator category context.",
+        "rationale": "Illustrative example generated with the deterministic rule engine against a Calculator category context.",
         "days_ago": 1,
         "permissions": [
             ("android.permission.VIBRATE", "Other special capabilities", "normal", "Provides subtle haptic feedback on button taps.", False),
@@ -76,7 +76,7 @@ DEMO_APPS = [
         "risk_score": 28.0,
         "risk_level": "informational",
         "summary": "DEMO sample showing how camera and photo library access align naturally with a Photography editor.",
-        "rationale": "Illustrative example generated with Phase 3 rule engine against a Photography category context.",
+        "rationale": "Illustrative example generated with the deterministic rule engine against a Photography category context.",
         "days_ago": 2,
         "permissions": [
             ("android.permission.CAMERA", "Camera", "dangerous", "Takes photos directly inside the editor.", True),
@@ -104,7 +104,7 @@ DEMO_APPS = [
         "risk_score": 38.0,
         "risk_level": "review_recommended",
         "summary": "DEMO sample showing how precise location aligns with Navigation while remaining high-sensitivity.",
-        "rationale": "Illustrative example generated with Phase 3 rule engine against a Navigation category context.",
+        "rationale": "Illustrative example generated with the deterministic rule engine against a Navigation category context.",
         "days_ago": 2,
         "permissions": [
             ("android.permission.ACCESS_FINE_LOCATION", "Location", "dangerous", "Provides exact GPS position for turn-by-turn directions.", True),
@@ -305,7 +305,7 @@ def seed_database(db: Session) -> dict[str, int]:
         job = AnalysisJob(
             application_id=app_record.id,
             status="demo_completed",
-            status_message="Illustrative Phase 1 DEMO report (not generated from a real APK).",
+            status_message="Illustrative DEMO report (not generated from a real APK).",
             engine_version="demo-fixture-v1",
             is_demo=True,
             started_at=analyzed_at,

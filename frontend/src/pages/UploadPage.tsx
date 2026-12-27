@@ -8,6 +8,7 @@ import {
   Clock,
   FileArchive,
   Loader2,
+  Play,
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
@@ -174,6 +175,16 @@ export function UploadPage() {
 
             {activeJobId && (
               <div className="flex shrink-0 flex-wrap items-center gap-2">
+                {effectiveStatus === 'awaiting_start' && (
+                  <Button
+                    size="sm"
+                    onClick={() => retryMutation.mutate(activeJobId)}
+                    disabled={retryMutation.isPending}
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    {retryMutation.isPending ? 'Starting…' : 'Start analysis'}
+                  </Button>
+                )}
                 {effectiveStatus === 'failed' && (
                   <Button
                     variant="outline"
@@ -186,7 +197,7 @@ export function UploadPage() {
                   </Button>
                 )}
                 <Link to={`/reports/${activeJobId}`}>
-                  <Button size="sm">
+                  <Button variant={effectiveStatus === 'awaiting_start' ? 'outline' : 'primary'} size="sm">
                     View Report
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Button>
@@ -254,6 +265,17 @@ export function UploadPage() {
                       {item.analysis_status}
                     </Badge>
                     <span className="text-muted-foreground">{formatDate(item.created_at)}</span>
+                    {item.analysis_job_id && item.analysis_status === 'awaiting_start' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => retryMutation.mutate(item.analysis_job_id!)}
+                        disabled={retryMutation.isPending}
+                      >
+                        <Play className="h-3 w-3" />
+                        Start analysis
+                      </Button>
+                    )}
                     {item.analysis_job_id && (
                       <Link
                         to={`/reports/${item.analysis_job_id}`}

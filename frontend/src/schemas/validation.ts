@@ -1,6 +1,24 @@
+import type { FieldErrors, FieldValues, Resolver } from 'react-hook-form';
 import { z } from 'zod';
 
 export const DEFAULT_MAX_UPLOAD_MB = 100;
+
+export function createZodResolver<T extends FieldValues>(schema: z.ZodType<T>): Resolver<T> {
+  return async (values) => {
+    const result = schema.safeParse(values);
+    if (result.success) {
+      return { values: result.data, errors: {} };
+    }
+    const errors: Record<string, { type: string; message: string }> = {};
+    for (const issue of result.error.issues) {
+      const key = String(issue.path[0] ?? 'root');
+      if (!errors[key]) {
+        errors[key] = { type: issue.code, message: issue.message };
+      }
+    }
+    return { values: {}, errors: errors as FieldErrors<T> };
+  };
+}
 
 export const appSearchSchema = z.object({
   query: z.string().trim().max(120, 'Search query must be 120 characters or fewer.'),
@@ -49,7 +67,7 @@ export function validateApkFileClient(
   }
   const maxBytes = maxSizeMb * 1024 * 1024;
   if (file.size > maxBytes) {
-    return `File exceeds the ${maxSizeMb} MB Phase 1 upload limit.`;
+    return `File exceeds the ${maxSizeMb} MB upload limit.`;
   }
   return null;
 }

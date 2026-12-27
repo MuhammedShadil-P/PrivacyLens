@@ -48,11 +48,10 @@ from app.models import (
 logger = logging.getLogger("privacylens.worker")
 
 PHASE2_REAL_DISCLAIMER = (
-    "REAL STATIC ANALYSIS (Phases 2–4: Static APK + Privacy Intelligence + DEX/SDK/Identity) — "
-    "Extracted directly from the uploaded APK archive without executing, installing, or launching it. "
-    "Declared permissions and static DEX code references do not prove runtime usage or malicious intent, "
-    "risk weights are configurable prioritization heuristics, and certificate presence does not prove "
-    "trustworthiness. Comparison Studio, PDF reports, and AI explanations are scheduled for Phases 5–6."
+    "REAL STATIC ANALYSIS — Extracted directly from the uploaded APK archive without executing, "
+    "installing, or launching it. Declared permissions and static DEX code references do not prove "
+    "runtime usage or malicious intent, risk weights are configurable prioritization heuristics, and "
+    "certificate presence does not prove trustworthiness."
 )
 
 _SHUTDOWN = False
@@ -508,7 +507,7 @@ def process_specific_job(
 
     job.status = "processing"
     job.progress_pct = 15
-    job.current_step = "Running isolated static APK analyzer + Phase 3 intelligence"
+    job.current_step = "Running isolated static APK analyzer & privacy intelligence"
     job.error_code = None
     job.error_message = None
     job.worker_id = worker_id

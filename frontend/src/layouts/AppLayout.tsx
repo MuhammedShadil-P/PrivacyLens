@@ -20,6 +20,7 @@ import { BrandLogo } from '@/components/shared/BrandLogo';
 import { ApiStatusPill } from '@/components/shared/ApiStatusPill';
 import { ThemeToggle } from '@/components/navigation/ThemeToggle';
 import { ExperienceModeToggle } from '@/components/navigation/ExperienceModeToggle';
+import { WakeBanner } from '@/components/shared/WakeBanner';
 import { cn } from '@/lib/utils';
 
 const NAV_ITEMS = [
@@ -141,6 +142,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         </div>
         <main className="mx-auto max-w-6xl px-4 py-7 sm:px-6 lg:px-8 lg:py-9">{children}</main>
       </div>
+      <WakeBanner />
     </div>
   );
 }

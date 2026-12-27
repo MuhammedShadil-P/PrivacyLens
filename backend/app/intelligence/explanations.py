@@ -49,7 +49,7 @@ def build_dual_mode_explanations(
     else:
         simple_summary = (
             f"{subject} declares {total} permission(s) with no high-sensitivity declarations flagged "
-            "by Phase 3 manifest rules."
+            "by static manifest rules."
         )
         simple_tips = [
             "Continue monitoring future updates — permissions can change across app versions."

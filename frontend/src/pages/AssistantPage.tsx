@@ -56,7 +56,7 @@ export function AssistantPage() {
   return (
     <div className="space-y-7">
       <PageHeader
-        eyebrow={<Badge variant="accent">Ask PrivacyLens · Phase 6</Badge>}
+        eyebrow={<Badge variant="accent">Ask PrivacyLens</Badge>}
         title="Ask PrivacyLens"
         description="Evidence-grounded Q&A powered strictly by stored analysis data. Uses a deterministic local engine when no external AI key is configured — never invents permissions or verdicts."
       />

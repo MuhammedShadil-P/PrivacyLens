@@ -1,4 +1,4 @@
-"""Phase 5 endpoints: Comparison Studio, Privacy Timeline, and PDF report export."""
+"""Comparison Studio, Privacy Timeline, and PDF report export endpoints."""
 
 import json
 from typing import Optional
@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.ownership import can_read_record, can_write_record, get_or_create_owner_key, get_owner_key
 from app.database.session import get_db
 from app.intelligence.comparison import build_comparison_diff
 from app.models import Comparison
@@ -25,13 +26,17 @@ class CreateComparisonRequest(BaseModel):
 
 
 @router.post("/comparisons", status_code=status.HTTP_201_CREATED)
-def create_comparison(payload: CreateComparisonRequest, db: Session = Depends(get_db)) -> dict:
-    """Compute and persist a side-by-side comparison between two analyses."""
+def create_comparison(
+    payload: CreateComparisonRequest,
+    db: Session = Depends(get_db),
+    owner_key: str = Depends(get_or_create_owner_key),
+) -> dict:
+    """Compute and persist a side-by-side comparison between two accessible analyses."""
     if payload.analysis_a_id == payload.analysis_b_id:
         raise HTTPException(status_code=400, detail="Choose two different analyses to compare.")
 
-    detail_a = get_analysis_detail(db=db, analysis_id=payload.analysis_a_id)
-    detail_b = get_analysis_detail(db=db, analysis_id=payload.analysis_b_id)
+    detail_a = get_analysis_detail(db=db, analysis_id=payload.analysis_a_id, owner_key=owner_key)
+    detail_b = get_analysis_detail(db=db, analysis_id=payload.analysis_b_id, owner_key=owner_key)
     if not detail_a or not detail_b:
         raise HTTPException(status_code=404, detail="One or both selected analyses were not found.")
 
@@ -47,6 +52,7 @@ def create_comparison(payload: CreateComparisonRequest, db: Session = Depends(ge
         analysis_b_id=detail_b.id,
         label=label,
         summary_json=json.dumps(diff),
+        owner_key=owner_key,
         is_demo=bool(detail_a.is_demo or detail_b.is_demo),
     )
     db.add(record)
@@ -62,8 +68,19 @@ def create_comparison(payload: CreateComparisonRequest, db: Session = Depends(ge
 
 
 @router.get("/comparisons")
-def list_comparisons(db: Session = Depends(get_db)) -> dict:
-    rows = db.scalars(select(Comparison).order_by(Comparison.created_at.desc()).limit(30)).all()
+def list_comparisons(
+    db: Session = Depends(get_db),
+    owner_key: str | None = Depends(get_owner_key),
+) -> dict:
+    if not owner_key:
+        return {"total": 0, "items": []}
+
+    rows = db.scalars(
+        select(Comparison)
+        .where(Comparison.owner_key == owner_key)
+        .order_by(Comparison.created_at.desc())
+        .limit(30)
+    ).all()
     items = []
     for r in rows:
         diff = json.loads(r.summary_json)
@@ -84,10 +101,16 @@ def list_comparisons(db: Session = Depends(get_db)) -> dict:
 
 
 @router.get("/comparisons/{comparison_id}")
-def get_comparison(comparison_id: str, db: Session = Depends(get_db)) -> dict:
+def get_comparison(
+    comparison_id: str,
+    db: Session = Depends(get_db),
+    owner_key: str | None = Depends(get_owner_key),
+) -> dict:
     row = db.get(Comparison, comparison_id)
     if not row:
         raise HTTPException(status_code=404, detail="Saved comparison not found.")
+    if not can_read_record(row.owner_key, owner_key, False):
+        raise HTTPException(status_code=403, detail="You do not have permission to view this comparison.")
     return {
         "id": row.id,
         "label": row.label,
@@ -98,32 +121,49 @@ def get_comparison(comparison_id: str, db: Session = Depends(get_db)) -> dict:
 
 
 @router.delete("/comparisons/{comparison_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_comparison(comparison_id: str, db: Session = Depends(get_db)) -> None:
+def delete_comparison(
+    comparison_id: str,
+    db: Session = Depends(get_db),
+    owner_key: str | None = Depends(get_owner_key),
+) -> None:
     row = db.get(Comparison, comparison_id)
     if not row:
         raise HTTPException(status_code=404, detail="Saved comparison not found.")
+    if not can_write_record(row.owner_key, owner_key, False):
+        raise HTTPException(status_code=403, detail="You do not have permission to delete this comparison.")
     db.delete(row)
     db.commit()
 
 
 @router.get("/timeline")
-def get_timeline_index(db: Session = Depends(get_db)) -> dict:
-    return list_timeline_packages(db=db)
+def get_timeline_index(
+    db: Session = Depends(get_db),
+    owner_key: str | None = Depends(get_owner_key),
+) -> dict:
+    return list_timeline_packages(db=db, owner_key=owner_key)
 
 
 @router.get("/timeline/{package_name}")
-def read_package_timeline(package_name: str, db: Session = Depends(get_db)) -> dict:
+def read_package_timeline(
+    package_name: str,
+    db: Session = Depends(get_db),
+    owner_key: str | None = Depends(get_owner_key),
+) -> dict:
     if not package_name or len(package_name) > 180:
         raise HTTPException(status_code=400, detail="Invalid package name.")
-    result = get_package_timeline(db=db, package_name=package_name)
+    result = get_package_timeline(db=db, package_name=package_name, owner_key=owner_key)
     if not result:
         raise HTTPException(status_code=404, detail="No analyzed builds found for this package.")
     return result
 
 
 @router.get("/reports/{analysis_id}/pdf")
-def download_report_pdf(analysis_id: str, db: Session = Depends(get_db)) -> Response:
-    detail = get_analysis_detail(db=db, analysis_id=analysis_id)
+def download_report_pdf(
+    analysis_id: str,
+    db: Session = Depends(get_db),
+    owner_key: str | None = Depends(get_owner_key),
+) -> Response:
+    detail = get_analysis_detail(db=db, analysis_id=analysis_id, owner_key=owner_key)
     if not detail:
         raise HTTPException(status_code=404, detail="Analysis report not found.")
 

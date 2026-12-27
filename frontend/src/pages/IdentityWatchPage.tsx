@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Fingerprint, Plus, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { Fingerprint, Plus, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import {
   compareAppIdentity,
   createIdentityReference,
+  deleteIdentityReference,
   fetchIdentityReferences,
 } from '@/services/privacylensApi';
 import { extractApiErrorMessage } from '@/services/apiClient';
@@ -74,6 +75,15 @@ export function IdentityWatchPage() {
     onError: (err) => setRefError(extractApiErrorMessage(err)),
   });
 
+  const deleteRefMutation = useMutation({
+    mutationFn: (id: string) => deleteIdentityReference(id),
+    onSuccess: () => {
+      setRefError(null);
+      queryClient.invalidateQueries({ queryKey: ['identity-references'] });
+    },
+    onError: (err) => setRefError(extractApiErrorMessage(err)),
+  });
+
   const onCompare = (e: FormEvent) => {
     e.preventDefault();
     compareMutation.mutate();
@@ -90,7 +100,7 @@ export function IdentityWatchPage() {
   return (
     <div className="space-y-7">
       <PageHeader
-        eyebrow={<Badge variant="accent">App Identity &amp; Clone Watch · Phase 4</Badge>}
+        eyebrow={<Badge variant="accent">App Identity &amp; Clone Watch</Badge>}
         title="App Identity &amp; Clone Watch"
         description="Compare display name, package identifier, and signing certificate SHA-256 fingerprint against reference identities. Similar names never prove an app is fake."
       />
@@ -215,6 +225,18 @@ export function IdentityWatchPage() {
                     <div className="flex items-center gap-1.5">
                       {r.is_demo && <DemoBadge label="DEMO" />}
                       <Badge variant="outline">{r.verification_status}</Badge>
+                      {!r.is_demo && (
+                        <button
+                          type="button"
+                          onClick={() => deleteRefMutation.mutate(r.id)}
+                          disabled={deleteRefMutation.isPending}
+                          className="rounded-lg p-1 text-muted-foreground transition-colors hover:bg-rose-500/10 hover:text-rose-600"
+                          aria-label={`Delete reference ${r.display_name}`}
+                          title="Delete your private reference"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                   <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">

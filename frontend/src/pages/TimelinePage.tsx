@@ -54,7 +54,7 @@ export function TimelinePage() {
   return (
     <div className="space-y-7">
       <PageHeader
-        eyebrow={<Badge variant="accent">Privacy Timeline · Phase 5</Badge>}
+        eyebrow={<Badge variant="accent">Privacy Timeline</Badge>}
         title="Privacy Timeline"
         description="Chronological history of analyzed builds and clearly labeled DEMO snapshots. PrivacyLens never invents unreleased app versions."
       />

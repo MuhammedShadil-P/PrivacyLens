@@ -13,7 +13,8 @@ from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
-from app.core.rate_limit import rate_limiter
+from app.core.rate_limit import extract_client_ip, rate_limiter
+from app.services.inline_runner import ensure_inline_worker_started, stop_inline_worker
 
 logger = logging.getLogger("privacylens.http")
 
@@ -22,12 +23,15 @@ logger = logging.getLogger("privacylens.http")
 async def lifespan(_app: FastAPI):
     settings = get_settings()
     settings.upload_path.mkdir(parents=True, exist_ok=True)
+    if settings.queue_backend.lower() == "inline":
+        ensure_inline_worker_started()
     logger.info(
-        "PrivacyLens backend starting (phase=%s, env=%s)",
-        settings.app_phase,
+        "PrivacyLens backend starting (env=%s, queue=%s)",
         settings.environment,
+        settings.queue_backend,
     )
     yield
+    stop_inline_worker()
     logger.info("PrivacyLens backend shutting down")
 
 
@@ -70,16 +74,27 @@ def create_app() -> FastAPI:
             if path.startswith("/api/"):
                 resp.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
 
-        # Sliding-window rate limiting on upload, auth, and assistant endpoints
-        if settings.environment != "test" and request.method == "POST":
-            client_ip = request.client.host if request.client else "unknown"
+        # Sliding-window rate limiting using real client IP across sensitive/expensive endpoints
+        active_settings = app.dependency_overrides.get(get_settings, get_settings)()
+        if active_settings.environment != "test":
+            client_ip = extract_client_ip(request)
+            path = request.url.path
+            method = request.method
             limit_rule: tuple[str, int] | None = None
-            if request.url.path == "/api/v1/uploads":
-                limit_rule = ("uploads", settings.rate_limit_uploads_per_min)
-            elif request.url.path in ("/api/v1/auth/login", "/api/v1/auth/register"):
-                limit_rule = ("auth", settings.rate_limit_auth_per_min)
-            elif request.url.path == "/api/v1/assistant/ask":
-                limit_rule = ("assistant", settings.rate_limit_assistant_per_min)
+            if method == "POST" and path == "/api/v1/uploads":
+                limit_rule = ("uploads", active_settings.rate_limit_uploads_per_min)
+            elif method == "POST" and path in ("/api/v1/auth/login", "/api/v1/auth/register"):
+                limit_rule = ("auth", active_settings.rate_limit_auth_per_min)
+            elif method == "POST" and path == "/api/v1/assistant/ask":
+                limit_rule = ("assistant", active_settings.rate_limit_assistant_per_min)
+            elif method == "POST" and (path == "/api/v1/analyses" or (path.startswith("/api/v1/analyses/") and path.endswith("/retry"))):
+                limit_rule = ("analyses", active_settings.rate_limit_analyses_per_min)
+            elif method == "POST" and path == "/api/v1/comparisons":
+                limit_rule = ("comparisons", active_settings.rate_limit_comparisons_per_min)
+            elif method == "GET" and path.startswith("/api/v1/reports/") and path.endswith("/pdf"):
+                limit_rule = ("pdf", active_settings.rate_limit_pdf_per_min)
+            elif method == "POST" and path.startswith("/api/v1/identity/"):
+                limit_rule = ("identity", active_settings.rate_limit_identity_per_min)
             if limit_rule is not None:
                 bucket, max_per_min = limit_rule
                 allowed, retry_after = rate_limiter.check(bucket, client_ip, max_per_min)

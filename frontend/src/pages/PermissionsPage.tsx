@@ -30,7 +30,7 @@ export function PermissionsPage() {
   return (
     <div className="space-y-7">
       <PageHeader
-        eyebrow={<Badge variant="accent">Permission Intelligence · Phase 3</Badge>}
+        eyebrow={<Badge variant="accent">Permission Intelligence</Badge>}
         title="Android Permission Library"
         description="Plain-language and technical explanations for Android permissions. Expand any card to learn what it enables, legitimate purposes, privacy notes, and what to check."
         actions={<ExperienceModeToggle />}

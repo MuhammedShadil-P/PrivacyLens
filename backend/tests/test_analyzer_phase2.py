@@ -448,6 +448,12 @@ def test_worker_subprocess_crash_returns_safe_failure(tmp_path: Path) -> None:
 
 
 def test_retry_rejects_processing_and_demo_jobs(client: TestClient, test_db_session: Session) -> None:
+    from app.core.ownership import GUEST_COOKIE_NAME, _hash_guest_token
+
+    # Establish guest cookie owner key so ownership checks pass and status/validation rules trigger
+    client.patch("/api/v1/settings", json={"theme_mode": "system"})
+    owner_key = f"guest:{_hash_guest_token(client.cookies[GUEST_COOKIE_NAME])}"
+
     # Reject retry on DEMO job
     demo_job = test_db_session.query(AnalysisJob).filter_by(is_demo=True).first()
     assert demo_job is not None
@@ -461,18 +467,19 @@ def test_retry_rejects_processing_and_demo_jobs(client: TestClient, test_db_sess
         storage_path="/tmp/proc.apk",
         file_size_bytes=100,
         sha256_hash="1" * 64,
+        owner_key=owner_key,
         is_demo=False,
     )
     test_db_session.add(apk_rec)
     test_db_session.flush()
-    proc_job = AnalysisJob(status="processing", is_demo=False, apk_file_id=apk_rec.id)
+    proc_job = AnalysisJob(status="processing", is_demo=False, apk_file_id=apk_rec.id, owner_key=owner_key)
     test_db_session.add(proc_job)
     test_db_session.commit()
     conflict_resp = client.post(f"/api/v1/analyses/{proc_job.id}/retry")
     assert conflict_resp.status_code == 409
 
     # Reject retry on missing APK ref
-    orphan_job = AnalysisJob(status="failed", is_demo=False, apk_file_id=None)
+    orphan_job = AnalysisJob(status="failed", is_demo=False, apk_file_id=None, owner_key=owner_key)
     test_db_session.add(orphan_job)
     test_db_session.commit()
     no_apk_resp = client.post(f"/api/v1/analyses/{orphan_job.id}/retry")

@@ -54,6 +54,7 @@ class APKFile(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
     validation_status: Mapped[str] = mapped_column(String(32), default="validated", nullable=False)
     validation_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    owner_key: Mapped[Optional[str]] = mapped_column(String(80), index=True, nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     application: Mapped[Optional["Application"]] = relationship(back_populates="apk_files")

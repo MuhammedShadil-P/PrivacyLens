@@ -4,6 +4,7 @@ import { ArrowRight } from 'lucide-react';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { ThemeToggle } from '@/components/navigation/ThemeToggle';
 import { ExperienceModeToggle } from '@/components/navigation/ExperienceModeToggle';
+import { WakeBanner } from '@/components/shared/WakeBanner';
 import { Button } from '@/components/ui/Button';
 
 export function MarketingLayout({ children }: { children: ReactNode }) {
@@ -50,8 +51,8 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
           <div className="space-y-2">
             <BrandLogo size="sm" />
             <p className="text-xs text-muted-foreground">
-              Know what&apos;s inside your apps. Phase 3 static intelligence — no APK execution or
-              unverified malware claims.
+              Know what&apos;s inside your apps. Static Android privacy intelligence — no APK
+              execution or unverified malware claims.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-5 text-xs font-medium text-muted-foreground">
@@ -70,6 +71,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </footer>
+      <WakeBanner />
     </div>
   );
 }

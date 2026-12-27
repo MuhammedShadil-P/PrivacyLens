@@ -8,19 +8,23 @@ PrivacyLens is an Android privacy intelligence platform built to help everyday A
 
 ## Live Deployment (\$0/mo Free Tier)
 - **Web App (Vercel):** https://privacy-lens-pi.vercel.app
-- **Backend API (Render):** https://privacylens-backend-8zm0.onrender.com/api/v1/health
+- **Backend API (Vercel same-origin proxy → Render):** `https://privacy-lens-pi.vercel.app/api/v1/health`
+- **Direct Backend API (Render):** https://privacylens-backend-8zm0.onrender.com/api/v1/health
 - **API Docs (Swagger):** https://privacylens-backend-8zm0.onrender.com/docs
 
-> **Free-tier deployment note:** Real isolated background APK parsing runs locally via Docker Compose (`docker compose up --build`), because Render background workers require a paid instance (\$7/mo) and separate web/worker services need shared S3-compatible storage. On the live free deployment, all `DEMO` reports, 36-permission library, 21-SDK catalog, Identity Watch, Comparison Studio, Privacy Timeline, PDF exports, and grounded Ask PrivacyLens run live against Render PostgreSQL 18.
+> **Free-tier deployment notes:**
+> - On Render Free (`render.yaml`), `QUEUE_BACKEND=inline` runs a single-job-at-a-time FIFO worker thread inside the web container that spawns the existing stripped-environment isolated subprocess (`python -m app.analyzer.runner`, capped to 380 MB RAM / 60 s timeout). APKs are **never executed, installed, or imported**.
+> - Render Free web services sleep after ~15 minutes idle (up to ~55 s cold start); the frontend uses a 65 s request timeout and displays a *"Waking the server…"* banner.
+> - **Important:** Free Render PostgreSQL expires **30 days after creation**. Back up and migrate to a persistent free Postgres provider (e.g., Neon / Supabase) or upgrade before expiry. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-## Implemented Capabilities (Phases 0–8 Complete)
-- **UI & Design System:** Apple-inspired responsive UI (Light/Dark/System themes), global **Simple / Advanced Mode**, 4-card landing page, dashboard, APK upload, app search, Play URL inspector.
-- **Real Static APK Analyzer (Local Docker Worker):** Non-root Androguard `4.1.4` worker (`10001:10001`, `read_only`, internal network, stripped subprocess env) extracting binary AXML, metadata, declared permissions, components, X.509 certificates, and SHA-256.
-- **Privacy Intelligence:** Celery + Redis queue, 36-permission catalog, contextual purpose matching, deterministic risk & confidence engine (withholds scores when manifest evidence is missing or failed).
-- **Advanced Security Intelligence:** Bounded static DEX inspector, 21-SDK signature detector, App Identity & Clone Watch comparisons.
+## Key Capabilities
+- **UI & Design System:** Apple-inspired responsive UI (Light/Dark/System themes), global **Simple / Advanced Mode**, 4-card landing page, dashboard, APK upload (with **Start analysis** for `awaiting_start` jobs), app search, and Play URL inspector.
+- **Static APK Analyzer:** Non-root container (`USER 10001:10001`) running Androguard `4.1.4` inside a stripped-environment subprocess (single-job `inline` mode on Render Free, dedicated `celery` + Redis worker locally via Docker Compose) extracting binary AXML, metadata, declared permissions, components, X.509 certificates, and SHA-256.
+- **Privacy Intelligence:** 36-permission catalog, contextual purpose matching, deterministic risk & confidence engine (withholds scores when manifest evidence is missing or failed).
+- **Security Intelligence:** Bounded static DEX inspector, 21-SDK signature detector, App Identity & Clone Watch (private per-user/guest custom references).
 - **Comparisons, Timeline & PDF:** Saved PostgreSQL side-by-side diffs, chronological Privacy Timeline with Recharts, ReportLab PDF export & Print view.
-- **Accounts, Watchlists & Assistant:** Hybrid guest + registered accounts (`scrypt` + `HttpOnly` hashed sessions), ownership-enforced watchlists, `/settings`, and grounded local **Ask PrivacyLens** engine.
-- **Hardening & CI:** Sliding-window rate limiting, `/api/*` CSP header, ZIP-bomb/Zip-Slip/symlink validation, GitHub Actions CI (`pytest`, `typecheck`, `vitest`, `vite build`, config validation), Render Blueprint + Vercel config.
+- **Accounts, Isolation & Assistant:** Hybrid guest (`HttpOnly` `plens_guest` cookie) + registered accounts (`scrypt` + `HttpOnly` hashed sessions), per-user/guest isolation across uploads, analyses, comparisons, identity references, and settings; ownership-checked start/retry/delete; grounded **Ask PrivacyLens** fallback engine.
+- **Hardening & CI:** Real client IP extraction (`CF-Connecting-IP` / `X-Real-IP` / `X-Forwarded-For`), sliding-window rate limiting on uploads, auth, assistant, analyses, comparisons, PDF export, and identity checks; `/api/*` CSP header; ZIP-bomb/Zip-Slip/symlink validation; GitHub Actions CI.
 
 ## Quick Start (Local Docker Compose — Windows PowerShell)
 

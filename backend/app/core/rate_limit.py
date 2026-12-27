@@ -1,12 +1,41 @@
-"""Lightweight in-memory sliding-window rate limiter (Phase 7 hardening).
+"""Lightweight in-memory sliding-window rate limiter with real client IP extraction.
 
-Note: This protects single-instance deployments against burst abuse without adding
-extra infrastructure. For multi-replica horizontal scaling, back rate limits with Redis.
+Note: Protects single-instance deployments against burst abuse without extra infrastructure.
+For multi-replica horizontal scaling, back rate limits with Redis.
 """
 
 from collections import deque
+import ipaddress
 import threading
 import time
+
+from fastapi import Request
+
+
+def _is_valid_ip(value: str) -> bool:
+    try:
+        ipaddress.ip_address(value)
+        return True
+    except ValueError:
+        return False
+
+
+def extract_client_ip(request: Request) -> str:
+    """Resolve the real client IP safely behind Vercel/Render reverse proxies."""
+    for header in ("cf-connecting-ip", "true-client-ip", "x-real-ip"):
+        raw = request.headers.get(header, "").strip()
+        if raw and _is_valid_ip(raw):
+            return raw
+
+    xff = request.headers.get("x-forwarded-for", "")
+    if xff:
+        # Take the leftmost valid client IP set by the ingress proxy chain
+        for part in xff.split(","):
+            candidate = part.strip()
+            if candidate and _is_valid_ip(candidate):
+                return candidate
+
+    return request.client.host if request.client else "unknown"
 
 
 class SlidingWindowRateLimiter:
@@ -31,7 +60,6 @@ class SlidingWindowRateLimiter:
                 retry_after = max(1, int(self.window_seconds - (now - dq[0])) + 1)
                 return False, retry_after
             dq.append(now)
-            # Opportunistic cleanup so idle keys cannot grow unbounded
             if len(self._hits) > 5000:
                 empty_keys = [k for k, v in self._hits.items() if not v or v[-1] <= cutoff]
                 for ek in empty_keys:

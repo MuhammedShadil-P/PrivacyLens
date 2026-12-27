@@ -152,7 +152,7 @@ def evaluate_permission_purpose(
             ),
             evidence=evidence,
             confidence="medium" if app_description else "low",
-            missing_information=missing + ["Runtime usage evidence (not included in Phase 3 static checks)."],
+            missing_information=missing + ["Runtime usage evidence (not included in static checks)."],
             limitations="Category rules highlight unusual declarations for human review, not definitive verdicts.",
         )
 

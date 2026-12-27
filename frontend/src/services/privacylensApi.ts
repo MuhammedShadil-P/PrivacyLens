@@ -142,6 +142,10 @@ export async function createIdentityReference(payload: {
   return data;
 }
 
+export async function deleteIdentityReference(referenceId: string): Promise<void> {
+  await apiClient.delete(`/identity/references/${referenceId}`);
+}
+
 export async function compareAppIdentity(payload: {
   analysis_id?: string;
   reference_id?: string;

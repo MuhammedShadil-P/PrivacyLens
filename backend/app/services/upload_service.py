@@ -1,16 +1,18 @@
-"""Secure APK upload intake service (Phase 1 — never executes uploaded binaries)."""
+"""Secure APK upload intake service (never executes uploaded binaries)."""
 
 import logging
 import os
+from pathlib import Path
 import tempfile
 import uuid
 
-from fastapi import UploadFile
+from fastapi import HTTPException, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.analyzer import ANALYZER_ENGINE_VERSION
 from app.core.config import Settings
+from app.core.ownership import can_write_record
 from app.core.security import (
     FileValidationError,
     inspect_zip_archive_safety,
@@ -27,14 +29,17 @@ from app.services.queue_dispatcher import dispatch_analysis_job
 logger = logging.getLogger("privacylens.uploads")
 
 CHUNK_SIZE = 1024 * 1024  # 1 MiB streaming chunks
-PHASE1_INTAKE_NOTE = (
+INTAKE_NOTE = (
     "File passed intake checks (extension, size, ZIP header, symlink & central directory safety) "
     "and was queued for isolated static APK analysis without execution."
 )
+INLINE_INTAKE_NOTE = (
+    "File passed intake checks and was queued for single-job isolated static APK analysis "
+    "(runs in a stripped-environment subprocess; never executed)."
+)
 MANUAL_START_NOTE = (
     "File passed intake checks and was stored safely without execution. "
-    "Automated background worker analysis is disabled on this deployment; run locally via "
-    "Docker Compose for full isolated APK/DEX analysis."
+    "Click 'Start analysis' to enqueue static inspection when an analyzer worker is available."
 )
 QUEUED_STEP_NOTE = "Queued for isolated static analyzer worker"
 
@@ -43,8 +48,9 @@ async def handle_apk_upload(
     db: Session,
     upload: UploadFile,
     settings: Settings,
+    owner_key: str,
 ) -> APKUploadItem:
-    """Validate, inspect ZIP metadata safely, hash, store atomically, and queue a Phase 1 job."""
+    """Validate, inspect ZIP metadata safely, hash, store atomically, and queue a job."""
     safe_name = sanitize_filename(upload.filename)
     validate_apk_extension(safe_name)
 
@@ -136,20 +142,24 @@ async def handle_apk_upload(
             content_type="application/vnd.android.package-archive",
             validation_status="validated_with_warnings" if zip_meta.has_encrypted_entries else "validated",
             validation_notes=validation_notes,
+            owner_key=owner_key,
             is_demo=False,
         )
         db.add(apk_record)
         db.flush()
 
+        backend_mode = settings.queue_backend.lower()
+        default_note = INLINE_INTAKE_NOTE if backend_mode == "inline" else INTAKE_NOTE
         initial_status = "queued" if settings.auto_analyze_on_upload else "awaiting_start"
-        initial_message = PHASE1_INTAKE_NOTE if settings.auto_analyze_on_upload else MANUAL_START_NOTE
+        initial_message = default_note if settings.auto_analyze_on_upload else MANUAL_START_NOTE
         job = AnalysisJob(
             apk_file_id=apk_record.id,
             status=initial_status,
             progress_pct=0,
-            current_step=QUEUED_STEP_NOTE if settings.auto_analyze_on_upload else "Awaiting worker (manual mode)",
+            current_step=QUEUED_STEP_NOTE if settings.auto_analyze_on_upload else "Awaiting start",
             status_message=initial_message,
             engine_version=ANALYZER_ENGINE_VERSION,
+            owner_key=owner_key,
             is_demo=False,
         )
         db.add(job)
@@ -171,14 +181,28 @@ async def handle_apk_upload(
         extra={"upload_id": apk_record.id},
     )
 
-    analysis_note = PHASE1_INTAKE_NOTE if settings.auto_analyze_on_upload else MANUAL_START_NOTE
+    analysis_note = (
+        (INLINE_INTAKE_NOTE if backend_mode == "inline" else INTAKE_NOTE)
+        if settings.auto_analyze_on_upload
+        else MANUAL_START_NOTE
+    )
     if settings.auto_analyze_on_upload:
         dispatched = dispatch_analysis_job(job.id, settings)
-        if settings.queue_backend.lower() == "celery" and not dispatched:
+        if backend_mode == "celery" and not dispatched:
             analysis_note = (
                 "File passed intake checks and was saved in the database queue, "
                 "but Redis/Celery broker dispatch failed. Retry once the queue broker is reachable."
             )
+            job.status_message = analysis_note
+            db.commit()
+            db.refresh(job)
+        elif backend_mode == "inline" and not dispatched:
+            analysis_note = (
+                "File passed intake checks and was saved, but the inline analyzer queue is currently full. "
+                "Retry shortly using 'Start analysis'."
+            )
+            job.status = "awaiting_start"
+            job.current_step = "Queue busy — retry shortly"
             job.status_message = analysis_note
             db.commit()
             db.refresh(job)
@@ -197,10 +221,16 @@ async def handle_apk_upload(
     )
 
 
-def list_uploads(db: Session, limit: int = 20) -> APKUploadListResponse:
-    total = db.scalar(select(func.count()).select_from(APKFile)) or 0
+def list_uploads(db: Session, limit: int = 20, owner_key: str | None = None) -> APKUploadListResponse:
+    if not owner_key:
+        return APKUploadListResponse(items=[], total=0)
+
+    total = db.scalar(
+        select(func.count()).select_from(APKFile).where(APKFile.owner_key == owner_key)
+    ) or 0
     rows = db.scalars(
         select(APKFile)
+        .where(APKFile.owner_key == owner_key)
         .options(joinedload(APKFile.analysis_jobs))
         .order_by(APKFile.created_at.desc())
         .limit(limit)
@@ -218,10 +248,35 @@ def list_uploads(db: Session, limit: int = 20) -> APKUploadListResponse:
                 validation_status=apk.validation_status,
                 validation_notes=apk.validation_notes,
                 analysis_job_id=job.id if job else None,
-                analysis_status=job.status if job else "queued_phase1",
-                analysis_note=job.status_message if job and job.status_message else PHASE1_INTAKE_NOTE,
+                analysis_status=job.status if job else "awaiting_start",
+                analysis_note=job.status_message if job and job.status_message else INTAKE_NOTE,
                 created_at=apk.created_at,
             )
         )
 
     return APKUploadListResponse(items=items, total=total)
+
+
+def delete_upload(db: Session, upload_id: str, owner_key: str) -> None:
+    apk = db.get(APKFile, upload_id)
+    if not apk:
+        raise HTTPException(status_code=404, detail="Uploaded APK record not found.")
+    if not can_write_record(apk.owner_key, owner_key, apk.is_demo):
+        raise HTTPException(status_code=403, detail="You do not have permission to delete this upload.")
+
+    for job in list(apk.analysis_jobs):
+        if job.status == "processing":
+            raise HTTPException(status_code=409, detail="Cannot delete an upload while analysis is running.")
+        db.delete(job)
+
+    storage_path = apk.storage_path
+    db.delete(apk)
+    db.commit()
+
+    if storage_path:
+        try:
+            candidate = Path(storage_path)
+            if candidate.exists() and candidate.is_file():
+                candidate.unlink()
+        except OSError:
+            pass

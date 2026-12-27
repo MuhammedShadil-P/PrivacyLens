@@ -1,10 +1,8 @@
 # Render Blueprint for PrivacyLens — $0/mo Free Tier Setup (DO NOT commit secrets).
-# Note: Render background workers require a paid Starter plan ($7/mo), so this Blueprint
-# deploys the free FastAPI backend + free PostgreSQL database only (all DEMO reports,
-# permission library, SDK catalog, Identity Watch, Comparison Studio, Timeline, PDF export,
-# accounts, watchlists, and grounded Ask PrivacyLens work live).
-# For real isolated APK parsing, run the full 5-service stack locally via Docker Compose
-# or add a paid worker + S3-compatible shared storage later.
+# Runs the FastAPI backend + single-job-at-a-time inline APK analyzer (stripped-env subprocess,
+# capped to 380 MB RAM) + free Render PostgreSQL database.
+# IMPORTANT: Free Render PostgreSQL expires 30 days after creation — migrate or upgrade before
+# expiry (see docs/DEPLOYMENT.md).
 services:
   - type: web
     name: privacylens-backend
@@ -17,7 +15,7 @@ services:
       - key: APP_NAME
         value: PrivacyLens
       - key: APP_PHASE
-        value: phase-8
+        value: production
       - key: ENVIRONMENT
         value: production
       - key: COOKIE_SECURE
@@ -25,15 +23,19 @@ services:
       - key: DEMO_MODE_ENABLED
         value: "true"
       - key: AUTO_ANALYZE_ON_UPLOAD
-        value: "false"
+        value: "true"
       - key: QUEUE_BACKEND
-        value: db
+        value: inline
+      - key: ANALYZER_TIMEOUT_SECONDS
+        value: "60"
+      - key: ANALYZER_MAX_MEMORY_MB
+        value: "380"
       - key: MAX_UPLOAD_SIZE_MB
         value: "25"
       - key: UPLOAD_DIR
         value: /app/uploads
       - key: CORS_ORIGINS
-        sync: false  # Set to your exact Vercel frontend origin, e.g. https://privacy-lens.vercel.app
+        sync: false  # Set to exact Vercel frontend origin: https://privacy-lens-pi.vercel.app
       - key: DATABASE_URL
         fromDatabase:
           name: privacylens-db

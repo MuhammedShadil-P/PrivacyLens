@@ -21,12 +21,12 @@ export function SampleReportsPage() {
       <PageHeader
         eyebrow={
           <>
-            <Badge variant="accent">Phase 3 Reports</Badge>
+            <Badge variant="accent">Analysis Reports</Badge>
             <DemoBadge label="Sample Data Separated" />
           </>
         }
         title="Analysis & Sample Reports"
-        description="Real static APK analyses extracted by the isolated Androguard worker and evaluated with Phase 3 intelligence appear first, separated from illustrative DEMO reports."
+        description="Real static APK analyses extracted by the isolated Androguard worker appear first, separated from illustrative DEMO reports."
       />
 
       {analysesQuery.isError && (

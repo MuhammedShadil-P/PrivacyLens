@@ -66,7 +66,7 @@ export function SettingsPage() {
   return (
     <div className="space-y-7">
       <PageHeader
-        eyebrow={<Badge variant="accent">Settings &amp; Watchlists · Phase 6</Badge>}
+        eyebrow={<Badge variant="accent">Settings &amp; Watchlists</Badge>}
         title="Settings &amp; Account"
         description="Manage appearance, Simple/Advanced experience mode, account session, and your personal app watchlist."
       />

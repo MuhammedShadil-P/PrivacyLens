@@ -19,8 +19,8 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "PrivacyLens"
-    app_version: str = "0.6.0"
-    app_phase: str = "phase-6"
+    app_version: str = "1.0.0"
+    app_phase: str = "production"
     environment: str = "development"
     log_level: str = "INFO"
     demo_mode_enabled: bool = True
@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     rate_limit_uploads_per_min: int = Field(default=15, ge=1, le=300)
     rate_limit_auth_per_min: int = Field(default=20, ge=1, le=300)
     rate_limit_assistant_per_min: int = Field(default=30, ge=1, le=300)
+    rate_limit_analyses_per_min: int = Field(default=20, ge=1, le=300)
+    rate_limit_comparisons_per_min: int = Field(default=30, ge=1, le=300)
+    rate_limit_pdf_per_min: int = Field(default=20, ge=1, le=300)
+    rate_limit_identity_per_min: int = Field(default=30, ge=1, le=300)
 
     database_url: str = Field(
         default="postgresql+psycopg://privacylens:change-me-local-dev-only@localhost:5432/privacylens"

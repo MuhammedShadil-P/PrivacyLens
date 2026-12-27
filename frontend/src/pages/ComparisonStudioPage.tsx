@@ -126,7 +126,7 @@ export function ComparisonStudioPage() {
   return (
     <div className="space-y-7">
       <PageHeader
-        eyebrow={<Badge variant="accent">Comparison Studio · Phase 5</Badge>}
+        eyebrow={<Badge variant="accent">Comparison Studio</Badge>}
         title="Comparison Studio"
         description="Compare two apps, two versions, or two APK builds side by side. More permissions do not automatically mean higher risk."
       />

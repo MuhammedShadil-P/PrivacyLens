@@ -1,4 +1,4 @@
-"""Queue dispatcher supporting Celery + Redis in Docker and DB fallback for tests."""
+"""Queue dispatcher supporting Celery + Redis, inline single-job worker, and DB mode."""
 
 import logging
 
@@ -8,11 +8,20 @@ logger = logging.getLogger("privacylens.dispatch")
 
 
 def dispatch_analysis_job(analysis_job_id: str, settings: Settings) -> bool:
-    """Enqueue analysis job via Celery when QUEUE_BACKEND=celery.
+    """Enqueue analysis job via configured backend.
 
-    Returns True when dispatched to Celery, False when left in DB queue (db mode or tests).
+    - `celery`: dispatches to isolated Celery/Redis worker container (local Docker Compose).
+    - `inline`: dispatches to single-job-at-a-time daemon thread spawning stripped-env subprocess
+      (single-container free hosting like Render Free).
+    - `db`: leaves job queued in PostgreSQL (unit tests / manual mode).
     """
-    if settings.queue_backend.lower() != "celery":
+    backend = settings.queue_backend.lower()
+    if backend == "inline":
+        from app.services.inline_runner import enqueue_inline_job
+
+        return enqueue_inline_job(analysis_job_id, settings)
+
+    if backend != "celery":
         return False
 
     try:

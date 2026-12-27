@@ -29,14 +29,14 @@ const FEATURES = [
     title: 'Permission Intelligence',
     description:
       'Translate Android manifest declarations into plain-language and technical explanations with version notes.',
-    phase: 'Live · Phase 3',
+    phase: 'Live',
   },
   {
     icon: ShieldCheck,
     title: 'Explainable Risk & Purpose Engine',
     description:
       'Deterministic, configurable prioritization heuristics with confidence scores and missing-evidence disclosures.',
-    phase: 'Live · Phase 3',
+    phase: 'Live',
   },
   {
     icon: Blocks,

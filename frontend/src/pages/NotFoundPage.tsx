@@ -9,7 +9,7 @@ export function NotFoundPage() {
         Page not found
       </h1>
       <p className="mt-2 max-w-md text-sm text-muted-foreground">
-        The page you requested does not exist in PrivacyLens Phase 1.
+        The page you requested does not exist in PrivacyLens.
       </p>
       <div className="mt-6 flex gap-3">
         <Link to="/">

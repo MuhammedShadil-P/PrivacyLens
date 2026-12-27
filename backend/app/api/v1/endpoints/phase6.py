@@ -1,4 +1,4 @@
-"""Phase 6 endpoints: Watchlists (auth-protected) and Ask PrivacyLens grounded assistant."""
+"""Watchlists (auth-protected) and Ask PrivacyLens grounded assistant endpoints."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DBSession
 
 from app.core.auth import require_user
+from app.core.ownership import get_owner_key
 from app.database.session import get_db
 from app.intelligence.assistant import SUGGESTED_QUESTIONS, answer_grounded_question
 from app.models import Application, User, Watchlist
@@ -106,8 +107,9 @@ def assistant_suggestions() -> dict:
 def ask_privacylens(
     payload: AssistantAskRequest,
     db: DBSession = Depends(get_db),
+    owner_key: str | None = Depends(get_owner_key),
 ) -> dict:
-    detail = get_analysis_detail(db=db, analysis_id=payload.analysis_id)
+    detail = get_analysis_detail(db=db, analysis_id=payload.analysis_id, owner_key=owner_key)
     if not detail:
         raise HTTPException(status_code=404, detail="Analysis record not found.")
     return answer_grounded_question(detail=detail, question=payload.question)

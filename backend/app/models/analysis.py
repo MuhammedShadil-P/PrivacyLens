@@ -30,6 +30,7 @@ class AnalysisJob(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     worker_id: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
     duration_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    owner_key: Mapped[Optional[str]] = mapped_column(String(80), index=True, nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, index=True, nullable=False)
     started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -250,6 +251,7 @@ class IdentityReference(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     distribution_source: Mapped[str] = mapped_column(String(80), default="user_submitted", nullable=False)
     verification_status: Mapped[str] = mapped_column(String(32), default="unverified", nullable=False)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    owner_key: Mapped[Optional[str]] = mapped_column(String(80), index=True, nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, index=True, nullable=False)
 
 
@@ -300,4 +302,5 @@ class Comparison(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
     label: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     summary_json: Mapped[str] = mapped_column(Text, nullable=False)
+    owner_key: Mapped[Optional[str]] = mapped_column(String(80), index=True, nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

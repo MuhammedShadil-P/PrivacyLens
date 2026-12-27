@@ -1,12 +1,13 @@
-"""Phase 4 SDK catalog and App Identity & Clone Watch endpoints."""
+"""SDK catalog and App Identity & Clone Watch endpoints."""
 
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.core.ownership import can_read_record, can_write_record, get_or_create_owner_key, get_owner_key
 from app.database.session import get_db
 from app.intelligence.identity import compare_app_identity, evaluate_against_references
 from app.intelligence.sdk_detector import SDK_CATALOG
@@ -38,7 +39,7 @@ def list_sdk_catalog(
     category: str | None = Query(default=None, max_length=64),
     q: str | None = Query(default=None, max_length=120),
 ) -> dict:
-    """Browse neutral Android SDK/library signatures recognized by PrivacyLens Phase 4."""
+    """Browse neutral Android SDK/library signatures recognized by PrivacyLens."""
     items = list(SDK_CATALOG)
     if category and category.lower() != "all":
         cat_lower = category.strip().lower()
@@ -67,10 +68,21 @@ def list_sdk_catalog(
 
 
 @router.get("/identity/references")
-def list_identity_references(db: Session = Depends(get_db)) -> dict:
-    """List registered reference identities (clearly distinguishing DEMO vs user-submitted)."""
+def list_identity_references(
+    db: Session = Depends(get_db),
+    owner_key: str | None = Depends(get_owner_key),
+) -> dict:
+    """List DEMO references plus references owned by the current visitor."""
+    stmt = select(IdentityReference)
+    if owner_key:
+        stmt = stmt.where(
+            or_(IdentityReference.is_demo.is_(True), IdentityReference.owner_key == owner_key)
+        )
+    else:
+        stmt = stmt.where(IdentityReference.is_demo.is_(True))
+
     rows = db.scalars(
-        select(IdentityReference).order_by(IdentityReference.is_demo.asc(), IdentityReference.display_name.asc())
+        stmt.order_by(IdentityReference.is_demo.asc(), IdentityReference.display_name.asc())
     ).all()
     return {
         "total": len(rows),
@@ -95,8 +107,9 @@ def list_identity_references(db: Session = Depends(get_db)) -> dict:
 def create_identity_reference(
     payload: CreateIdentityReferenceRequest,
     db: Session = Depends(get_db),
+    owner_key: str = Depends(get_or_create_owner_key),
 ) -> dict:
-    """Register a user-submitted reference identity for local Clone Watch comparisons."""
+    """Register a private reference identity scoped to the current user or guest."""
     cert = payload.expected_cert_sha256.strip().lower() if payload.expected_cert_sha256 else None
     if cert and (len(cert) != 64 or any(c not in "0123456789abcdef" for c in cert)):
         raise HTTPException(
@@ -112,6 +125,7 @@ def create_identity_reference(
         distribution_source=payload.distribution_source.strip() or "user_submitted",
         verification_status="unverified",
         notes=payload.notes.strip() if payload.notes else None,
+        owner_key=owner_key,
         is_demo=False,
     )
     db.add(row)
@@ -130,18 +144,38 @@ def create_identity_reference(
     }
 
 
+@router.delete("/identity/references/{ref_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_identity_reference(
+    ref_id: str,
+    db: Session = Depends(get_db),
+    owner_key: str | None = Depends(get_owner_key),
+) -> None:
+    """Delete a user-owned identity reference (DEMO and other visitors' refs are protected)."""
+    row = db.get(IdentityReference, ref_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Reference identity not found.")
+    if not can_write_record(row.owner_key, owner_key, row.is_demo):
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have permission to delete this reference identity.",
+        )
+    db.delete(row)
+    db.commit()
+
+
 @router.post("/identity/compare")
 def run_identity_compare(
     payload: IdentityCompareRequest,
     db: Session = Depends(get_db),
+    owner_key: str | None = Depends(get_owner_key),
 ) -> dict:
-    """Compare an analyzed app or ad-hoc identity attributes against reference record(s)."""
+    """Compare an accessible app or ad-hoc identity attributes against DEMO or owned refs."""
     t_name = payload.target_name
     t_pkg = payload.target_package
     t_cert = payload.target_cert_sha256
 
     if payload.analysis_id:
-        detail = get_analysis_detail(db=db, analysis_id=payload.analysis_id)
+        detail = get_analysis_detail(db=db, analysis_id=payload.analysis_id, owner_key=owner_key)
         if not detail:
             raise HTTPException(status_code=404, detail="Analysis record not found.")
         t_name = t_name or detail.app_label or detail.original_filename
@@ -157,6 +191,11 @@ def run_identity_compare(
         ref = db.get(IdentityReference, payload.reference_id)
         if not ref:
             raise HTTPException(status_code=404, detail="Reference identity not found.")
+        if not can_read_record(ref.owner_key, owner_key, ref.is_demo):
+            raise HTTPException(
+                status_code=403,
+                detail="You do not have permission to use this reference identity.",
+            )
         comparison = compare_app_identity(
             target_name=t_name,
             target_package=t_pkg,
@@ -173,7 +212,15 @@ def run_identity_compare(
             "result": comparison,
         }
 
-    refs = db.scalars(select(IdentityReference)).all()
+    stmt = select(IdentityReference)
+    if owner_key:
+        stmt = stmt.where(
+            or_(IdentityReference.is_demo.is_(True), IdentityReference.owner_key == owner_key)
+        )
+    else:
+        stmt = stmt.where(IdentityReference.is_demo.is_(True))
+
+    refs = db.scalars(stmt).all()
     ref_dicts = [
         {
             "id": r.id,

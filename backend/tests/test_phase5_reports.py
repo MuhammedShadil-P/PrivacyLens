@@ -43,11 +43,16 @@ def test_comparison_crud_and_diff(client: TestClient) -> None:
 
 
 def test_timeline_index_and_sequential_diffs(client: TestClient, test_db_session) -> None:
+    from app.core.ownership import GUEST_COOKIE_NAME, _hash_guest_token
     from app.models import AnalysisJob, AnalysisResult, DeclaredPermission, RiskAssessment
 
+    # Establish guest cookie owner key so the two synthetic real builds belong to this caller
+    client.patch("/api/v1/settings", json={"theme_mode": "system"})
+    owner_key = f"guest:{_hash_guest_token(client.cookies[GUEST_COOKIE_NAME])}"
+
     # Insert two real builds of the same package to verify real sequential diffing
-    j1 = AnalysisJob(status="completed", progress_pct=100, is_demo=False)
-    j2 = AnalysisJob(status="completed", progress_pct=100, is_demo=False)
+    j1 = AnalysisJob(status="completed", progress_pct=100, is_demo=False, owner_key=owner_key)
+    j2 = AnalysisJob(status="completed", progress_pct=100, is_demo=False, owner_key=owner_key)
     test_db_session.add_all([j1, j2])
     test_db_session.flush()
 

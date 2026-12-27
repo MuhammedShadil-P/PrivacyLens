@@ -9,7 +9,7 @@ def test_root_endpoint(client: TestClient) -> None:
     body = response.json()
     assert body["service"] == "PrivacyLens"
     assert body["tagline"] == "Know what's inside your apps."
-    assert body["phase"] == "phase-6"
+    assert body["phase"] == "production"
 
 
 def test_health_endpoint(client: TestClient) -> None:
@@ -17,7 +17,7 @@ def test_health_endpoint(client: TestClient) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["analysis_engine_available"] is True
+    assert body["analysis_engine_available"] is False
     assert body["database"]["status"] == "connected"
     assert "X-Request-ID" in response.headers
     assert response.headers["X-Content-Type-Options"] == "nosniff"

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
 import { Link2, Info, Search, ShieldAlert } from 'lucide-react';
 import { useApps } from '@/hooks/usePrivacyLens';
@@ -8,6 +7,7 @@ import { inspectPlayUrl } from '@/services/privacylensApi';
 import { extractApiErrorMessage } from '@/services/apiClient';
 import {
   appSearchSchema,
+  createZodResolver,
   playUrlSchema,
   type AppSearchFormValues,
   type PlayUrlFormValues,
@@ -41,12 +41,12 @@ export function SearchPage() {
   const [playError, setPlayError] = useState<string | null>(null);
 
   const searchForm = useForm<AppSearchFormValues>({
-    resolver: zodResolver(appSearchSchema),
+    resolver: createZodResolver(appSearchSchema),
     defaultValues: { query: '', category: 'All' },
   });
 
   const playForm = useForm<PlayUrlFormValues>({
-    resolver: zodResolver(playUrlSchema),
+    resolver: createZodResolver(playUrlSchema),
     defaultValues: { url: '' },
   });
 

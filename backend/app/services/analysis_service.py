@@ -4,12 +4,13 @@ import json
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.analyzer import ANALYZER_ENGINE_VERSION
 from app.core.config import Settings, get_settings
-from app.models import APKFile, AnalysisJob, AnalysisResult, Application
+from app.core.ownership import can_read_record, can_write_record
+from app.models import APKFile, AnalysisJob, AnalysisResult, Application, Comparison
 from app.services.queue_dispatcher import dispatch_analysis_job
 from app.schemas.analysis import (
     APKCertificateSchema,
@@ -32,8 +33,8 @@ from app.schemas.analysis import (
 from app.schemas.app import ApplicationSummary
 
 DEMO_ANALYSES_NOTICE = (
-    "Records marked DEMO are illustrative Phase 1 demonstration fixtures. "
-    "Real static analyses (is_demo=false) are extracted by the isolated Phase 2 Androguard worker."
+    "Records marked DEMO are illustrative demonstration fixtures. "
+    "Real static analyses (is_demo=false) are extracted by the isolated Androguard worker."
 )
 
 DECLARED_VS_RUNTIME_NOTE = (
@@ -55,33 +56,44 @@ def enqueue_analysis_job(
     db: Session,
     apk_file_id: str,
     settings: Settings | None = None,
+    owner_key: str | None = None,
 ) -> AnalysisStatusResponse:
-    """Create and enqueue a new isolated Phase 2 static analysis job for an uploaded APK."""
+    """Create and enqueue a new isolated static analysis job for an uploaded APK."""
     active_settings = settings or get_settings()
     apk_file = db.get(APKFile, apk_file_id)
     if not apk_file:
         raise HTTPException(status_code=404, detail="Uploaded APK record not found.")
     if apk_file.is_demo:
         raise HTTPException(status_code=400, detail="Demo records cannot be queued for real APK parsing.")
+    if not can_write_record(apk_file.owner_key, owner_key, apk_file.is_demo):
+        raise HTTPException(status_code=403, detail="You do not have permission to analyze this upload.")
 
     job = AnalysisJob(
         apk_file_id=apk_file.id,
         status="queued",
         progress_pct=0,
         current_step="Queued for isolated static analyzer worker",
-        status_message="Queued for real Phase 2 static analysis in isolated non-root worker.",
+        status_message="Queued for static APK analysis in an isolated subprocess.",
         engine_version=ANALYZER_ENGINE_VERSION,
+        owner_key=owner_key or apk_file.owner_key,
         is_demo=False,
     )
     db.add(job)
     db.commit()
     db.refresh(job)
     dispatched = dispatch_analysis_job(job.id, active_settings)
-    if active_settings.queue_backend.lower() == "celery" and not dispatched:
+    backend_mode = active_settings.queue_backend.lower()
+    if backend_mode == "celery" and not dispatched:
         job.status_message = (
             "Saved in database queue, but Redis/Celery broker dispatch failed. "
             "Retry once the queue broker is reachable."
         )
+        db.commit()
+        db.refresh(job)
+    elif backend_mode == "inline" and not dispatched:
+        job.status = "awaiting_start"
+        job.current_step = "Queue busy — retry shortly"
+        job.status_message = "Inline analyzer queue is full. Please try again shortly."
         db.commit()
         db.refresh(job)
     return _to_status_response(job)
@@ -91,40 +103,81 @@ def retry_analysis_job(
     db: Session,
     analysis_id: str,
     settings: Settings | None = None,
+    owner_key: str | None = None,
 ) -> AnalysisStatusResponse:
-    """Re-queue an existing failed or completed real APK analysis job."""
+    """Start or re-queue an existing owned real APK analysis job."""
     active_settings = settings or get_settings()
     job = db.get(AnalysisJob, analysis_id)
     if not job:
         raise HTTPException(status_code=404, detail="Analysis job not found.")
     if job.is_demo:
         raise HTTPException(status_code=400, detail="DEMO fixtures cannot be re-analyzed.")
+    if not can_write_record(job.owner_key, owner_key, job.is_demo):
+        raise HTTPException(status_code=403, detail="You do not have permission to start or retry this analysis.")
     if not job.apk_file_id:
         raise HTTPException(status_code=400, detail="Associated APK file is unavailable.")
     if job.status == "processing":
         raise HTTPException(status_code=409, detail="Analysis job is currently processing.")
 
+    was_awaiting = job.status == "awaiting_start"
     job.status = "queued"
     job.progress_pct = 0
-    job.current_step = "Re-queued for isolated static analyzer worker"
-    job.status_message = "Re-queued for Phase 2/3 static analysis & privacy intelligence."
+    job.current_step = "Queued for isolated static analyzer worker"
+    job.status_message = (
+        "Started static APK analysis in an isolated subprocess."
+        if was_awaiting
+        else "Re-queued for static APK analysis & privacy intelligence."
+    )
     job.error_code = None
     job.error_message = None
     job.started_at = None
     job.completed_at = None
     job.duration_ms = None
-    job.retry_count = (job.retry_count or 0) + 1
+    if not was_awaiting:
+        job.retry_count = (job.retry_count or 0) + 1
     db.commit()
     db.refresh(job)
     dispatched = dispatch_analysis_job(job.id, active_settings)
-    if active_settings.queue_backend.lower() == "celery" and not dispatched:
+    backend_mode = active_settings.queue_backend.lower()
+    if backend_mode == "celery" and not dispatched:
         job.status_message = (
             "Saved in database queue, but Redis/Celery broker dispatch failed. "
             "Retry once the queue broker is reachable."
         )
         db.commit()
         db.refresh(job)
+    elif backend_mode == "inline" and not dispatched:
+        job.status = "awaiting_start"
+        job.current_step = "Queue busy — retry shortly"
+        job.status_message = "Inline analyzer queue is full. Please try again shortly."
+        db.commit()
+        db.refresh(job)
     return _to_status_response(job)
+
+
+def delete_analysis_job(
+    db: Session,
+    analysis_id: str,
+    owner_key: str | None = None,
+) -> None:
+    job = db.get(AnalysisJob, analysis_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Analysis job not found.")
+    if not can_write_record(job.owner_key, owner_key, job.is_demo):
+        raise HTTPException(status_code=403, detail="You do not have permission to delete this analysis.")
+    if job.status == "processing":
+        raise HTTPException(status_code=409, detail="Cannot delete an analysis while it is processing.")
+
+    linked_comparisons = db.scalars(
+        select(Comparison).where(
+            or_(Comparison.analysis_a_id == analysis_id, Comparison.analysis_b_id == analysis_id)
+        )
+    ).all()
+    for comp in linked_comparisons:
+        db.delete(comp)
+
+    db.delete(job)
+    db.commit()
 
 
 def _to_status_response(job: AnalysisJob) -> AnalysisStatusResponse:
@@ -149,10 +202,16 @@ def _to_status_response(job: AnalysisJob) -> AnalysisStatusResponse:
     )
 
 
-def get_analysis_status(db: Session, analysis_id: str) -> AnalysisStatusResponse | None:
+def get_analysis_status(
+    db: Session,
+    analysis_id: str,
+    owner_key: str | None = None,
+) -> AnalysisStatusResponse | None:
     job = db.get(AnalysisJob, analysis_id)
     if not job:
         return None
+    if not can_read_record(job.owner_key, owner_key, job.is_demo):
+        raise HTTPException(status_code=403, detail="You do not have permission to view this analysis.")
     return _to_status_response(job)
 
 
@@ -161,10 +220,24 @@ def list_analyses(
     include_demo: bool = True,
     limit: int = 25,
     offset: int = 0,
+    owner_key: str | None = None,
 ) -> AnalysisListResponse:
     base_stmt = select(AnalysisJob)
-    if not include_demo:
-        base_stmt = base_stmt.where(AnalysisJob.is_demo.is_(False))
+    if include_demo:
+        if owner_key:
+            base_stmt = base_stmt.where(
+                or_(AnalysisJob.is_demo.is_(True), AnalysisJob.owner_key == owner_key)
+            )
+        else:
+            base_stmt = base_stmt.where(AnalysisJob.is_demo.is_(True))
+    else:
+        if owner_key:
+            base_stmt = base_stmt.where(
+                AnalysisJob.is_demo.is_(False),
+                AnalysisJob.owner_key == owner_key,
+            )
+        else:
+            return AnalysisListResponse(items=[], total=0, demo_notice=DEMO_ANALYSES_NOTICE)
 
     total = db.scalar(select(func.count()).select_from(base_stmt.subquery())) or 0
 
@@ -229,7 +302,11 @@ def list_analyses(
     return AnalysisListResponse(items=items, total=total, demo_notice=DEMO_ANALYSES_NOTICE)
 
 
-def get_analysis_detail(db: Session, analysis_id: str) -> AnalysisDetailResponse | None:
+def get_analysis_detail(
+    db: Session,
+    analysis_id: str,
+    owner_key: str | None = None,
+) -> AnalysisDetailResponse | None:
     job = db.scalars(
         select(AnalysisJob)
         .where(AnalysisJob.id == analysis_id)
@@ -248,6 +325,8 @@ def get_analysis_detail(db: Session, analysis_id: str) -> AnalysisDetailResponse
 
     if not job:
         return None
+    if not can_read_record(job.owner_key, owner_key, job.is_demo):
+        raise HTTPException(status_code=403, detail="You do not have permission to view this analysis.")
 
     result = job.result
     apk_file = job.apk_file
@@ -424,8 +503,12 @@ def get_analysis_detail(db: Session, analysis_id: str) -> AnalysisDetailResponse
     )
 
 
-def get_analysis_permissions(db: Session, analysis_id: str) -> AnalysisPermissionsResponse | None:
-    detail = get_analysis_detail(db=db, analysis_id=analysis_id)
+def get_analysis_permissions(
+    db: Session,
+    analysis_id: str,
+    owner_key: str | None = None,
+) -> AnalysisPermissionsResponse | None:
+    detail = get_analysis_detail(db=db, analysis_id=analysis_id, owner_key=owner_key)
     if not detail:
         return None
     return AnalysisPermissionsResponse(
@@ -438,8 +521,12 @@ def get_analysis_permissions(db: Session, analysis_id: str) -> AnalysisPermissio
     )
 
 
-def get_analysis_metadata(db: Session, analysis_id: str) -> AnalysisMetadataResponse | None:
-    detail = get_analysis_detail(db=db, analysis_id=analysis_id)
+def get_analysis_metadata(
+    db: Session,
+    analysis_id: str,
+    owner_key: str | None = None,
+) -> AnalysisMetadataResponse | None:
+    detail = get_analysis_detail(db=db, analysis_id=analysis_id, owner_key=owner_key)
     if not detail:
         return None
     return AnalysisMetadataResponse(
@@ -467,8 +554,12 @@ def get_analysis_metadata(db: Session, analysis_id: str) -> AnalysisMetadataResp
     )
 
 
-def get_analysis_intelligence(db: Session, analysis_id: str) -> dict[str, Any] | None:
-    detail = get_analysis_detail(db=db, analysis_id=analysis_id)
+def get_analysis_intelligence(
+    db: Session,
+    analysis_id: str,
+    owner_key: str | None = None,
+) -> dict[str, Any] | None:
+    detail = get_analysis_detail(db=db, analysis_id=analysis_id, owner_key=owner_key)
     if not detail:
         return None
     return {
@@ -480,8 +571,12 @@ def get_analysis_intelligence(db: Session, analysis_id: str) -> dict[str, Any] |
     }
 
 
-def get_analysis_dex(db: Session, analysis_id: str) -> dict[str, Any] | None:
-    detail = get_analysis_detail(db=db, analysis_id=analysis_id)
+def get_analysis_dex(
+    db: Session,
+    analysis_id: str,
+    owner_key: str | None = None,
+) -> dict[str, Any] | None:
+    detail = get_analysis_detail(db=db, analysis_id=analysis_id, owner_key=owner_key)
     if not detail:
         return None
     return {
@@ -497,8 +592,12 @@ def get_analysis_dex(db: Session, analysis_id: str) -> dict[str, Any] | None:
     }
 
 
-def get_analysis_sdks(db: Session, analysis_id: str) -> dict[str, Any] | None:
-    detail = get_analysis_detail(db=db, analysis_id=analysis_id)
+def get_analysis_sdks(
+    db: Session,
+    analysis_id: str,
+    owner_key: str | None = None,
+) -> dict[str, Any] | None:
+    detail = get_analysis_detail(db=db, analysis_id=analysis_id, owner_key=owner_key)
     if not detail:
         return None
     return {
@@ -514,8 +613,12 @@ def get_analysis_sdks(db: Session, analysis_id: str) -> dict[str, Any] | None:
     }
 
 
-def get_analysis_identity(db: Session, analysis_id: str) -> dict[str, Any] | None:
-    detail = get_analysis_detail(db=db, analysis_id=analysis_id)
+def get_analysis_identity(
+    db: Session,
+    analysis_id: str,
+    owner_key: str | None = None,
+) -> dict[str, Any] | None:
+    detail = get_analysis_detail(db=db, analysis_id=analysis_id, owner_key=owner_key)
     if not detail:
         return None
     return {

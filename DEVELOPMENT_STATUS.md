@@ -1,30 +1,35 @@
 # PrivacyLens — Development Status
 
-**Status:** Full-Project Independent Audit & Repair Complete (**Phases 0–8 Implemented; Live on Vercel + Render Free Tier**)  
-**Last Updated:** 2026-12-26  
+**Status:** Post-Audit Repair, Security Isolation & Free-Tier Inline Analyzer Ready  
+**Last Updated:** 2026-12-27  
 **Git Remote:** `https://github.com/MuhammedShadil-P/PrivacyLens.git` (branch `main`)  
 **Live Frontend (Vercel Hobby, \$0/mo):** https://privacy-lens-pi.vercel.app  
 **Live Backend (Render Free, \$0/mo):** https://privacylens-backend-8zm0.onrender.com/api/v1/health
 
 ---
 
-## Bugs & Inconsistencies Found and Fixed During Full Audit
-1. **Stale `riskBadgeTone()` mapping (`frontend/src/lib/utils.ts`):** Previously only mapped legacy `low`/`moderate`/`elevated`/`high`, causing Phase 3+ statuses (`informational`, `review_recommended`, `high_sensitivity`, `insufficient_evidence`) to display `"Queued (Phase 1)"`. Fixed to map all active engine statuses cleanly.
-2. **Dashboard chart & recent analyses bugs (`frontend/src/pages/DashboardPage.tsx`):**
-   - Bar chart color helper missed `high_sensitivity`/`review_recommended`/`informational` (rendered plain purple). Fixed.
-   - Recent Analyses showed `"Uploaded APK (Queued)"` and `"Queued"` even for completed real analyses. Now displays actual `app_label`/`original_filename` and `risk_score`/`status`.
-   - Chart labels stripped `" (DEMO)"` / `" Demo"` cleanly.
-   - Updated stale Phase 1/2 copy.
-3. **Missing category filters (`frontend/src/pages/SearchPage.tsx`):** Added `Calculator`, `Photography`, and `Navigation` filter pills so the 3 Master Spec demo apps can be filtered.
-4. **Missing mobile Experience Mode toggle (`frontend/src/layouts/AppLayout.tsx`):** Added `<ExperienceModeToggle />` inside the mobile drawer (`<lg`) so mobile/tablet users can toggle Simple ↔ Advanced Mode.
-5. **ZIP symlink defense-in-depth (`backend/app/core/security.py`, `backend/app/analyzer/validator.py`):** Added `_is_symlink_member()` rejecting POSIX symlink entries inside uploaded ZIP/APK archives.
-6. **Stale phase labels & honest free-tier upload state:** Updated `LandingPage.tsx`, `UploadPage.tsx`, `ApkDropzone.tsx`, `ReportDetailPage.tsx`, `AppLayout.tsx`, `app_service.py`, `upload_service.py`, and `README.md` (`MANUAL_START_NOTE` for `AUTO_ANALYZE_ON_UPLOAD=false` on free-tier hosting).
+## Recent Fixes Completed
+### 1. Live Site Functionality
+- **Single-job inline APK analyzer (`backend/app/services/inline_runner.py`):** Runs strictly one job at a time inside the Render web container via the existing stripped-environment isolated subprocess (`app.analyzer.runner`, capped at `380 MB` RAM / `60 s` timeout). Wired into `queue_dispatcher.py`, `main.py` lifespan, and `render.yaml` (`QUEUE_BACKEND=inline`, `AUTO_ANALYZE_ON_UPLOAD=true`).
+- **"Start analysis" button:** Added to `UploadPage.tsx` (status card + history rows) and `ReportDetailPage.tsx` for `awaiting_start` jobs.
+- **Same-origin login cookies:** Added `/api/(.*)` rewrite to `frontend/vercel.json` targeting Render so `VITE_API_BASE_URL=/api/v1` keeps `HttpOnly; SameSite=Lax; Secure` cookies first-party.
+- **Cold-start handling:** Raised `apiClient.ts` timeout from `15 s` to `65 s` and added `<WakeBanner />` showing *"Waking the server…"* for requests lasting >3.5 s.
 
-## Honest Remaining Caveats
-- **Cloud APK background worker:** Disabled on the free Render tier (workers cost \$7/mo and separate web/worker services need S3/R2 shared storage). Real APK parsing runs locally via Docker Compose.
-- **Cross-origin cookies:** `SameSite=Lax` HttpOnly cookies work cleanly on local `http://localhost:5173` (same-origin proxy) and same-parent-domain deployments (`app.x.com` / `api.x.com`). Across `vercel.app` and `onrender.com`, browsers may block third-party `SameSite=Lax` session cookies on `/login` & `/watchlists` unless moved to a custom domain or `SameSite=None; Secure` + CSRF token.
-- **Render free-tier limits:** Web service sleeps after ~15 min idle (~50s cold start); free PostgreSQL expires after 30 days.
-- **Container sandbox:** Docker shares the host Linux kernel; pair with microVM isolation (gVisor/Kata/Firecracker) for internet-facing hostile APK parsing.
-- **Rate limiter:** In-memory per-instance; back with Redis for multi-replica horizontal scaling.
-- **Multi-tenant scoping:** Analyses/uploads are currently shared in a single workspace (guest-friendly); watchlists enforce strict `user_id` ownership (`401`/`403`).
-- **Transitive npm audit advisories:** Pre-existing transitive advisories from Phase 1 (`recharts@2.x` deprecation) remain non-blocking.
+### 2. Security & Privacy Hardening
+- **Per-user & per-guest ownership isolation (`backend/app/core/ownership.py` + Alembic migration `0006`):** Scoped `apk_files`, `analysis_jobs`, `comparisons`, `identity_references`, and `user_preferences` by `owner_key` (`user:<id>` or SHA-256 hashed `guest:<token>` via HttpOnly `plens_guest` cookie). `is_demo=True` remains shared read-only.
+- **Write & delete authorization:** Enforced ownership before `start`, `retry`, `delete` on uploads, analyses, comparisons, and custom identity references (with `DELETE` endpoints added where missing). Visitors' custom identity references no longer pollute or match other visitors' comparisons.
+- **Per-user settings:** `user_preferences` is now keyed per user/guest instead of a single shared `"default"` row.
+- **Real client IP & expanded rate limits:** Added `extract_client_ip()` checking proxy headers (`cf-connecting-ip`, `true-client-ip`, `x-real-ip`, leftmost valid `x-forwarded-for`). Added rate limits for `analyses`, `comparisons`, `pdf`, and `identity` routes.
+- **Non-root backend container:** Added `USER 10001:10001` (`appuser`) to `backend/Dockerfile`.
+- **Frontend production dependencies:** Upgraded `react-router-dom@^7.18.8` and `zod@^4.6.7` (with a lightweight typed `createZodResolver` helper in `frontend/src/schemas/validation.ts`); `npm audit --omit=dev` now reports **0 vulnerabilities** (dev-only transitive advisories remain in tooling packages).
+
+### 3. Honest Health Check & Copy Cleanup
+- **`GET /api/v1/health`:** Reports `analysis_engine_available: true` only when the inline worker thread is running or the Celery Redis broker responds to `PING`; otherwise `false`.
+- **Removed stale phase labels:** Cleaned `"Phase 1"`–`"Phase 6"` text across frontend pages, footer, validation messages, `DemoBadge`, settings, health check, and services.
+- **Updated docs:** Refreshed `README.md`, `docs/DEPLOYMENT.md`, and `DEVELOPMENT_STATUS.md`.
+
+## Honest Remaining Items / Manual Steps
+- **Vercel env var:** Confirm `VITE_API_BASE_URL` is set to `/api/v1` in Vercel Project Settings so requests go through the new `/api` proxy (same-origin cookies).
+- **Render Postgres 30-day expiry:** Free Render Postgres expires 30 days after creation; migrate to a persistent free Postgres provider (e.g., Neon/Supabase) or upgrade before expiry.
+- **Container sandbox:** Docker/inline subprocess shares the host Linux kernel; use microVM isolation (gVisor/Kata/Firecracker) before accepting hostile public APKs at scale.
+- **Rate limiter:** In-memory per instance; back with Redis if running multiple backend replicas.
