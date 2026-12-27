@@ -15,11 +15,12 @@ from app.models.analysis import (
     VersionHistory,
 )
 from app.models.application import APKFile, Application, Watchlist
-from app.models.user import Session, User, UserPreference
+from app.models.user import PasswordResetToken, Session, User, UserPreference
 
 __all__ = [
     "User",
     "Session",
+    "PasswordResetToken",
     "UserPreference",
     "Application",
     "APKFile",

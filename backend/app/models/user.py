@@ -23,6 +23,9 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     sessions: Mapped[list["Session"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+    password_reset_tokens: Mapped[list["PasswordResetToken"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
     preferences: Mapped[Optional["UserPreference"]] = relationship(
         back_populates="user", uselist=False, cascade="all, delete-orphan"
     )
@@ -41,6 +44,21 @@ class Session(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     revoked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     user: Mapped["User"] = relationship(back_populates="sessions")
+
+
+class PasswordResetToken(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Single-use SHA-256 hashed password reset token with short expiry."""
+
+    __tablename__ = "password_reset_tokens"
+
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    token_hash: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    user: Mapped["User"] = relationship(back_populates="password_reset_tokens")
 
 
 class UserPreference(Base, UUIDPrimaryKeyMixin, TimestampMixin):

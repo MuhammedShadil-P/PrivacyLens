@@ -480,6 +480,34 @@ def persist_analysis_payload(
     job.completed_at = utc_now()
     db.commit()
 
+    # Automatically remove the raw APK binary from disk after completed/partial analysis
+    # (retaining SHA-256 fingerprint and extracted report findings for privacy).
+    auto_delete = os.environ.get("AUTO_DELETE_APK_AFTER_ANALYSIS", "true").lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+    if (
+        auto_delete
+        and normalized_status in ("completed", "partial")
+        and apk_file is not None
+        and not apk_file.is_demo
+        and not apk_file.binary_deleted
+        and apk_file.storage_path
+    ):
+        removed = False
+        try:
+            candidate = Path(apk_file.storage_path)
+            if candidate.exists() and candidate.is_file():
+                candidate.unlink()
+            removed = True
+        except OSError as exc:
+            logger.warning("Could not auto-delete APK binary for %s: %s", apk_file.id, type(exc).__name__)
+        if removed:
+            apk_file.binary_deleted = True
+            apk_file.binary_deleted_at = utc_now()
+            db.commit()
+
 
 def process_specific_job(
     db: Session,

@@ -15,6 +15,8 @@ class APKUploadItem(ORMBaseSchema):
     sha256_hash: str
     validation_status: str
     validation_notes: Optional[str] = None
+    binary_deleted: bool = False
+    binary_deleted_at: Optional[datetime] = None
     analysis_job_id: Optional[str] = None
     analysis_status: str
     analysis_note: str

@@ -216,6 +216,8 @@ class AnalysisListResponse(BaseModel):
 class AnalysisDetailResponse(BaseModel):
     id: str
     apk_file_id: Optional[str] = None
+    apk_binary_deleted: bool = False
+    apk_binary_deleted_at: Optional[datetime] = None
     original_filename: Optional[str] = None
     status: str
     progress_pct: int = 0

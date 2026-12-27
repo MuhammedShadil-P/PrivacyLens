@@ -43,6 +43,9 @@ const AssistantPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
 );
+const PrivacyPolicyPage = lazy(() =>
+  import('@/pages/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage }))
+);
 const SampleReportsPage = lazy(() =>
   import('@/pages/SampleReportsPage').then((m) => ({ default: m.SampleReportsPage }))
 );
@@ -174,6 +177,14 @@ export function App() {
                     <AppLayout>
                       <AuthPage />
                     </AppLayout>
+                  }
+                />
+                <Route
+                  path="/privacy"
+                  element={
+                    <MarketingLayout>
+                      <PrivacyPolicyPage />
+                    </MarketingLayout>
                   }
                 />
                 <Route

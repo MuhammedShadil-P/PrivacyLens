@@ -11,8 +11,9 @@ import {
   Play,
   RefreshCw,
   ShieldCheck,
+  Trash2,
 } from 'lucide-react';
-import { retryAnalysis, uploadApkFile } from '@/services/privacylensApi';
+import { deleteUpload, retryAnalysis, uploadApkFile } from '@/services/privacylensApi';
 import { extractApiErrorMessage } from '@/services/apiClient';
 import { useAnalysisStatus, usePlatformSettings, useUploads } from '@/hooks/usePrivacyLens';
 import type { APKUploadItem } from '@/types/api';
@@ -41,12 +42,32 @@ function statusBadgeVariant(status: string): 'success' | 'warning' | 'danger' | 
   }
 }
 
+function statusDisplayLabel(status: string): string {
+  switch (status) {
+    case 'awaiting_start':
+      return 'Waiting to start';
+    case 'queued':
+      return 'Waiting in queue';
+    case 'processing':
+      return 'Analysing…';
+    case 'completed':
+      return 'Done';
+    case 'partial':
+      return 'Done (with notes)';
+    case 'failed':
+      return 'Failed';
+    default:
+      return status;
+  }
+}
+
 export function UploadPage() {
   const queryClient = useQueryClient();
   const settingsQuery = usePlatformSettings();
   const uploadsQuery = useUploads();
   const [progress, setProgress] = useState(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<APKUploadItem | null>(null);
   const [resetSignal, setResetSignal] = useState(0);
 
@@ -72,6 +93,7 @@ export function UploadPage() {
     onSuccess: (result) => {
       setLastResult(result);
       setUploadError(null);
+      setActionError(null);
       setProgress(100);
       setResetSignal((count) => count + 1);
       queryClient.invalidateQueries({ queryKey: ['uploads'] });
@@ -86,13 +108,37 @@ export function UploadPage() {
   const retryMutation = useMutation({
     mutationFn: (jobId: string) => retryAnalysis(jobId),
     onSuccess: () => {
+      setActionError(null);
       queryClient.invalidateQueries({ queryKey: ['uploads'] });
       queryClient.invalidateQueries({ queryKey: ['analyses'] });
       if (activeJobId) {
         queryClient.invalidateQueries({ queryKey: ['analysis-status', activeJobId] });
       }
     },
+    onError: (err) => setActionError(extractApiErrorMessage(err)),
   });
+
+  const deleteMutation = useMutation({
+    mutationFn: (uploadId: string) => deleteUpload(uploadId),
+    onSuccess: (_data, deletedId) => {
+      setActionError(null);
+      if (lastResult?.id === deletedId) {
+        setLastResult(null);
+      }
+      queryClient.invalidateQueries({ queryKey: ['uploads'] });
+      queryClient.invalidateQueries({ queryKey: ['analyses'] });
+    },
+    onError: (err) => setActionError(extractApiErrorMessage(err)),
+  });
+
+  const handleDeleteUpload = (item: APKUploadItem) => {
+    const confirmed = window.confirm(
+      `Delete "${item.original_filename}" and its associated report? This cannot be undone.`
+    );
+    if (confirmed) {
+      deleteMutation.mutate(item.id);
+    }
+  };
 
   const uploads = uploadsQuery.data?.items ?? [];
   const effectiveStatus = liveStatus?.status ?? lastResult?.analysis_status ?? 'queued';
@@ -103,7 +149,7 @@ export function UploadPage() {
       <PageHeader
         eyebrow={<Badge variant="accent">Static APK Analyzer</Badge>}
         title="Upload & Analyze an Android APK"
-        description="Submit an .apk binary for safe static inspection inside an isolated non-root worker. PrivacyLens extracts metadata, AndroidManifest.xml, declared permissions, components, certificates, DEX evidence, SDKs, and SHA-256 without executing the APK."
+        description="Submit an .apk binary for safe static inspection inside an isolated non-root worker. Raw APK files are automatically deleted after completed analysis — only the SHA-256 fingerprint and extracted report stay private to you."
       />
 
       <ApkDropzone
@@ -119,6 +165,15 @@ export function UploadPage() {
           uploadMutation.mutate(file);
         }}
       />
+
+      {actionError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-500/25 bg-rose-500/10 p-3.5 text-xs text-rose-700 dark:text-rose-300"
+        >
+          {actionError}
+        </div>
+      )}
 
       {lastResult && (
         <div
@@ -143,13 +198,16 @@ export function UploadPage() {
               <div className="space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-semibold text-foreground">{lastResult.original_filename}</p>
-                  <Badge variant={statusBadgeVariant(effectiveStatus)}>{effectiveStatus}</Badge>
+                  <Badge variant={statusBadgeVariant(effectiveStatus)}>
+                    {statusDisplayLabel(effectiveStatus)}
+                  </Badge>
                 </div>
                 <p className="text-muted-foreground">
-                  {liveStatus?.error_message ||
-                    liveStatus?.status_message ||
-                    liveStatus?.current_step ||
-                    lastResult.analysis_note}
+                  {effectiveStatus === 'failed' && liveStatus?.error_message
+                    ? liveStatus.error_message
+                    : liveStatus?.status_message ||
+                      liveStatus?.current_step ||
+                      lastResult.analysis_note}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 font-mono text-[11px] text-muted-foreground">
                   <span>Size: {formatBytes(lastResult.file_size_bytes)}</span>
@@ -212,9 +270,14 @@ export function UploadPage() {
       <Card>
         <CardHeader className="flex-row items-center justify-between space-y-0">
           <div>
-            <CardTitle>Uploaded APKs &amp; Analysis Jobs</CardTitle>
+            <CardTitle>My Uploads &amp; Analysis Jobs</CardTitle>
             <CardDescription>
-              Stored on an isolated volume (read-only to the non-root analyzer worker).
+              Private to your browser session or account. Raw APK binaries are auto-deleted once
+              analysis finishes — see our{' '}
+              <Link to="/privacy" className="text-violet-600 underline dark:text-violet-300">
+                Privacy Policy
+              </Link>
+              .
             </CardDescription>
           </div>
           <Badge variant="outline">{uploads.length} stored</Badge>
@@ -251,7 +314,13 @@ export function UploadPage() {
                       <p className="truncate font-mono text-[11px] text-muted-foreground">
                         {formatBytes(item.file_size_bytes)} · SHA-256:{' '}
                         {item.sha256_hash.slice(0, 16)}…
+                        {item.binary_deleted ? ' · APK removed' : ''}
                       </p>
+                      {item.analysis_status === 'failed' && item.analysis_note && (
+                        <p className="mt-0.5 text-[11px] text-rose-600 dark:text-rose-400">
+                          Reason: {item.analysis_note}
+                        </p>
+                      )}
                     </div>
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2.5 text-xs">
@@ -262,7 +331,7 @@ export function UploadPage() {
                       ) : (
                         <Clock className="h-3 w-3" />
                       )}
-                      {item.analysis_status}
+                      {statusDisplayLabel(item.analysis_status)}
                     </Badge>
                     <span className="text-muted-foreground">{formatDate(item.created_at)}</span>
                     {item.analysis_job_id && item.analysis_status === 'awaiting_start' && (
@@ -284,6 +353,19 @@ export function UploadPage() {
                         Report
                         <ArrowRight className="h-3 w-3" />
                       </Link>
+                    )}
+                    {item.analysis_status !== 'processing' && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteUpload(item)}
+                        disabled={deleteMutation.isPending}
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-muted-foreground transition-colors hover:bg-rose-500/10 hover:text-rose-600"
+                        aria-label={`Delete ${item.original_filename}`}
+                        title="Delete upload and report"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span className="sr-only sm:not-sr-only">Delete</span>
+                      </button>
                     )}
                   </div>
                 </div>

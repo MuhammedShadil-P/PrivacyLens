@@ -74,6 +74,14 @@ export async function fetchUploads(): Promise<APKUploadListResponse> {
   return data;
 }
 
+export async function deleteUpload(uploadId: string): Promise<void> {
+  await apiClient.delete(`/uploads/${uploadId}`);
+}
+
+export async function deleteAnalysis(analysisId: string): Promise<void> {
+  await apiClient.delete(`/analyses/${analysisId}`);
+}
+
 export async function uploadApkFile(
   file: File,
   onProgress?: (percent: number) => void
@@ -237,6 +245,36 @@ export async function registerUser(payload: {
 
 export async function logoutUser(): Promise<AuthSessionResponse> {
   const { data } = await apiClient.post('/auth/logout');
+  return data;
+}
+
+export async function changePassword(payload: {
+  current_password: string;
+  new_password: string;
+}): Promise<{ updated: boolean; message: string }> {
+  const { data } = await apiClient.post('/auth/password/change', payload);
+  return data;
+}
+
+export async function requestPasswordReset(
+  email: string
+): Promise<{ requested: boolean; email_delivery_configured: boolean; message: string }> {
+  const { data } = await apiClient.post('/auth/password/reset-request', { email });
+  return data;
+}
+
+export async function confirmPasswordReset(payload: {
+  token: string;
+  new_password: string;
+}): Promise<{ reset: boolean; message: string }> {
+  const { data } = await apiClient.post('/auth/password/reset-confirm', payload);
+  return data;
+}
+
+export async function deleteAccount(
+  password: string
+): Promise<{ deleted: boolean; message: string }> {
+  const { data } = await apiClient.delete('/auth/account', { data: { password } });
   return data;
 }
 

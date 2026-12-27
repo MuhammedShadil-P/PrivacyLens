@@ -204,7 +204,10 @@ def test_end_to_end_upload_worker_persist_and_api_endpoints(
     client: TestClient,
     test_db_session: Session,
     tmp_path: Path,
+    monkeypatch,
 ) -> None:
+    # Keep raw binary during this test so retry/re-enqueue paths remain exercisable
+    monkeypatch.setenv("AUTO_DELETE_APK_AFTER_ANALYSIS", "false")
     # 1. Upload valid synthetic APK through API
     apk_buf = io.BytesIO()
     with zipfile.ZipFile(apk_buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:

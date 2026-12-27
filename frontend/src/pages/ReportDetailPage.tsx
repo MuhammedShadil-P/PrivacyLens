@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -20,6 +20,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import {
   CartesianGrid,
@@ -32,7 +33,7 @@ import {
 } from 'recharts';
 import { useAnalysisDetail } from '@/hooks/usePrivacyLens';
 import { useExperienceMode } from '@/hooks/useExperienceMode';
-import { getReportPdfUrl, retryAnalysis } from '@/services/privacylensApi';
+import { deleteAnalysis, getReportPdfUrl, retryAnalysis } from '@/services/privacylensApi';
 import { extractApiErrorMessage } from '@/services/apiClient';
 import { DemoBadge } from '@/components/shared/DemoBadge';
 import { ErrorBanner } from '@/components/shared/ErrorBanner';
@@ -63,6 +64,7 @@ function sectionBadgeVariant(status: string): 'success' | 'warning' | 'danger' |
 
 export function ReportDetailPage() {
   const { analysisId } = useParams<{ analysisId: string }>();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { isAdvanced } = useExperienceMode();
   const query = useAnalysisDetail(analysisId);
@@ -73,6 +75,15 @@ export function ReportDetailPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['analysis', analysisId] });
       queryClient.invalidateQueries({ queryKey: ['analyses'] });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => deleteAnalysis(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['uploads'] });
+      queryClient.invalidateQueries({ queryKey: ['analyses'] });
+      navigate('/upload');
     },
   });
 
@@ -155,7 +166,7 @@ export function ReportDetailPage() {
               Download PDF
             </Button>
           </a>
-          {isReal && !isRunning && report.apk_file_id && (
+          {isReal && !isRunning && report.apk_file_id && !report.apk_binary_deleted && (
             <Button
               variant={report.status === 'awaiting_start' ? 'primary' : 'outline'}
               size="sm"
@@ -173,6 +184,21 @@ export function ReportDetailPage() {
                   Re-run Analysis
                 </>
               )}
+            </Button>
+          )}
+          {isReal && !isRunning && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                if (window.confirm('Delete this report permanently? This cannot be undone.')) {
+                  deleteMutation.mutate(report.id);
+                }
+              }}
+              disabled={deleteMutation.isPending}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
             </Button>
           )}
         </div>
@@ -304,7 +330,15 @@ export function ReportDetailPage() {
         {/* Honest disclaimer */}
         <div className="mt-6 flex items-start gap-3 rounded-xl border border-violet-500/20 bg-accent-soft/60 p-3.5 text-xs leading-relaxed text-muted-foreground">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-          <p>{report.disclaimer}</p>
+          <div className="space-y-1">
+            <p>{report.disclaimer}</p>
+            {report.apk_binary_deleted && (
+              <p className="font-medium text-foreground">
+                Privacy notice: the raw APK binary was automatically deleted after analysis; only
+                the SHA-256 hash and extracted findings remain.
+              </p>
+            )}
+          </div>
         </div>
 
         {/* Extraction status badges (Real analyses) */}

@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bookmark, LogOut, Trash2, UserCheck } from 'lucide-react';
+import { Bookmark, KeyRound, LogOut, ShieldAlert, Trash2, UserCheck } from 'lucide-react';
 import {
   addWatchlistEntry,
+  changePassword,
+  deleteAccount,
   deleteWatchlistEntry,
   fetchApps,
   fetchCurrentUser,
@@ -11,6 +14,7 @@ import {
   logoutUser,
   updateSettings,
 } from '@/services/privacylensApi';
+import { extractApiErrorMessage } from '@/services/apiClient';
 import { useExperienceMode } from '@/hooks/useExperienceMode';
 import { useTheme } from '@/hooks/useTheme';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -20,11 +24,17 @@ import { ThemeToggle } from '@/components/navigation/ThemeToggle';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
 
 export function SettingsPage() {
   const queryClient = useQueryClient();
   const { mode } = useExperienceMode();
   const { theme } = useTheme();
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const [acctMsg, setAcctMsg] = useState<string | null>(null);
+  const [acctErr, setAcctErr] = useState<string | null>(null);
 
   const meQuery = useQuery({ queryKey: ['auth-me'], queryFn: fetchCurrentUser });
   const settingsQuery = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
@@ -40,6 +50,39 @@ export function SettingsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['auth-me'] });
       queryClient.invalidateQueries({ queryKey: ['watchlists'] });
+      queryClient.invalidateQueries({ queryKey: ['settings'] });
+    },
+  });
+
+  const changePwdMutation = useMutation({
+    mutationFn: () => changePassword({ current_password: currentPassword, new_password: newPassword }),
+    onSuccess: (res) => {
+      setAcctErr(null);
+      setAcctMsg(res.message);
+      setCurrentPassword('');
+      setNewPassword('');
+    },
+    onError: (err) => {
+      setAcctMsg(null);
+      setAcctErr(extractApiErrorMessage(err));
+    },
+  });
+
+  const deleteAcctMutation = useMutation({
+    mutationFn: () => deleteAccount(deletePassword),
+    onSuccess: (res) => {
+      setAcctErr(null);
+      setAcctMsg(res.message);
+      setDeletePassword('');
+      queryClient.invalidateQueries({ queryKey: ['auth-me'] });
+      queryClient.invalidateQueries({ queryKey: ['watchlists'] });
+      queryClient.invalidateQueries({ queryKey: ['uploads'] });
+      queryClient.invalidateQueries({ queryKey: ['analyses'] });
+      queryClient.invalidateQueries({ queryKey: ['settings'] });
+    },
+    onError: (err) => {
+      setAcctMsg(null);
+      setAcctErr(extractApiErrorMessage(err));
     },
   });
 
@@ -68,14 +111,14 @@ export function SettingsPage() {
       <PageHeader
         eyebrow={<Badge variant="accent">Settings &amp; Watchlists</Badge>}
         title="Settings &amp; Account"
-        description="Manage appearance, Simple/Advanced experience mode, account session, and your personal app watchlist."
+        description="Manage appearance, Simple/Advanced experience mode, account security, and your personal app watchlist."
       />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Display &amp; Preferences</CardTitle>
-            <CardDescription>Synced to PostgreSQL preferences row.</CardDescription>
+            <CardDescription>Saved privately per user or guest session.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-xs">
             <div className="flex items-center justify-between">
@@ -111,8 +154,11 @@ export function SettingsPage() {
             )}
             {s && (
               <p className="rounded-xl bg-surface-muted/60 p-3 text-[11px] text-muted-foreground">
-                Platform: {s.app_name} v{s.version} ({s.phase}) · Queue: {s.queue_backend} · Max
-                upload: {s.max_upload_size_mb} MB
+                Platform: {s.app_name} v{s.version} · Queue: {s.queue_backend} · Max upload:{' '}
+                {s.max_upload_size_mb} MB ·{' '}
+                <Link to="/privacy" className="underline">
+                  Privacy Policy
+                </Link>
               </p>
             )}
           </CardContent>
@@ -127,6 +173,22 @@ export function SettingsPage() {
             <CardDescription>Guest usage remains fully supported.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-xs">
+            {acctMsg && (
+              <div
+                role="status"
+                className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-emerald-700 dark:text-emerald-300"
+              >
+                {acctMsg}
+              </div>
+            )}
+            {acctErr && (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-rose-700 dark:text-rose-300"
+              >
+                {acctErr}
+              </div>
+            )}
             {user ? (
               <div className="space-y-3">
                 <div className="rounded-xl border border-border/70 p-3.5">
@@ -160,6 +222,94 @@ export function SettingsPage() {
           </CardContent>
         </Card>
       </div>
+
+      {user && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <KeyRound className="h-4 w-4 text-accent" />
+                Change Password
+              </CardTitle>
+              <CardDescription>Signs out all other active sessions automatically.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  changePwdMutation.mutate();
+                }}
+                className="space-y-3"
+              >
+                <Input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Current password"
+                  required
+                />
+                <Input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="New password (min 8 characters)"
+                  minLength={8}
+                  required
+                />
+                <Button type="submit" size="sm" disabled={changePwdMutation.isPending}>
+                  {changePwdMutation.isPending ? 'Updating…' : 'Update Password'}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card className="border-rose-500/30">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base text-rose-600 dark:text-rose-400">
+                <ShieldAlert className="h-4 w-4" />
+                Delete Account
+              </CardTitle>
+              <CardDescription>
+                Permanently deletes your account, uploads, reports, comparisons, custom references,
+                watchlists, and settings.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (
+                    window.confirm(
+                      'Permanently delete your account and ALL owned uploads and reports? This cannot be undone.'
+                    )
+                  ) {
+                    deleteAcctMutation.mutate();
+                  }
+                }}
+                className="space-y-3"
+              >
+                <Input
+                  type="password"
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  placeholder="Confirm your password to delete account"
+                  required
+                />
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="outline"
+                  className="border-rose-500/40 text-rose-600 hover:bg-rose-500/10 dark:text-rose-400"
+                  disabled={deleteAcctMutation.isPending}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {deleteAcctMutation.isPending ? 'Deleting…' : 'Delete My Account'}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       <Card>
         <CardHeader>

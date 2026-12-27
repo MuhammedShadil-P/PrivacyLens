@@ -467,6 +467,8 @@ export interface AnalysisListResponse {
 export interface AnalysisDetailResponse {
   id: string;
   apk_file_id: string | null;
+  apk_binary_deleted?: boolean;
+  apk_binary_deleted_at?: string | null;
   original_filename: string | null;
   status: string;
   progress_pct: number;
@@ -528,6 +530,8 @@ export interface APKUploadItem {
   sha256_hash: string;
   validation_status: string;
   validation_notes: string | null;
+  binary_deleted?: boolean;
+  binary_deleted_at?: string | null;
   analysis_job_id: string | null;
   analysis_status: string;
   analysis_note: string;

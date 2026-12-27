@@ -25,15 +25,19 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     demo_mode_enabled: bool = True
     auto_analyze_on_upload: bool = True
+    auto_delete_apk_after_analysis: bool = True
     analyzer_worker_gid: int = 10001
     queue_backend: str = "db"  # "celery" (Redis + Celery in Docker) or "db" (tests/local)
     redis_url: str = "redis://redis:6379/0"
     cookie_secure: bool = False  # Set True in HTTPS production deployments
     session_ttl_days: int = Field(default=7, ge=1, le=90)
+    password_reset_ttl_minutes: int = Field(default=30, ge=5, le=120)
     ai_api_key: str = ""  # Optional server-side AI provider key; never exposed to browser
     ai_model: str = ""
+    error_webhook_url: str = ""  # Optional server-side webhook for error monitoring alerts
     rate_limit_uploads_per_min: int = Field(default=15, ge=1, le=300)
     rate_limit_auth_per_min: int = Field(default=20, ge=1, le=300)
+    rate_limit_password_reset_per_min: int = Field(default=5, ge=1, le=60)
     rate_limit_assistant_per_min: int = Field(default=30, ge=1, le=300)
     rate_limit_analyses_per_min: int = Field(default=20, ge=1, le=300)
     rate_limit_comparisons_per_min: int = Field(default=30, ge=1, le=300)

@@ -32,10 +32,15 @@ This makes `HttpOnly; SameSite=Lax; Secure` session cookies (`plens_session` and
 ## 3. Production Security Checklist
 - [x] Non-root Docker image (`USER 10001:10001`).
 - [x] HTTPS enforced (`COOKIE_SECURE=true`) + exact `CORS_ORIGINS`.
-- [x] Same-origin `/api` proxy configured in `frontend/vercel.json` (set `VITE_API_BASE_URL=/api/v1` in Vercel dashboard).
+- [x] Same-origin `/api` proxy configured in `frontend/vercel.json` (`VITE_API_BASE_URL=/api/v1`).
 - [x] Per-user / per-guest ownership isolation for uploads, analyses, comparisons, identity references, and settings.
 - [x] Ownership enforced before start, retry, and delete operations.
+- [x] Automatic removal of raw APK binaries after completed/partial analysis (`AUTO_DELETE_APK_AFTER_ANALYSIS=true`).
+- [x] Account controls: password change, password reset token flow (email delivery requires SMTP/Resend), and full account deletion.
+- [x] Public Privacy Policy page at `/privacy`.
+- [x] Optional error-alert webhook (`ERROR_WEBHOOK_URL`) + database backup script (`scripts/backup_db.ps1`) and opt-in GitHub Actions daily backup workflow (`.github/workflows/db-backup.yml`, activates once `BACKUP_DATABASE_URL` secret is set).
 - [x] Real client IP extraction (`CF-Connecting-IP` / `X-Real-IP` / `X-Forwarded-For`) and expanded rate limits.
 - [x] Honest `/api/v1/health` reporting `analysis_engine_available` only when the worker/broker is active.
-- [ ] Move or upgrade `privacylens-db` before its 30-day free-tier expiry.
+- [ ] Move or upgrade `privacylens-db` before **January 25, 2027** expiry.
+- [ ] Configure `BACKUP_DATABASE_URL` secret (and optional `ERROR_WEBHOOK_URL`) in GitHub/Render.
 - [ ] No `.env`, credentials, or private APKs committed to Git.

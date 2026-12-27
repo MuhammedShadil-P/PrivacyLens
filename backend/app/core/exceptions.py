@@ -1,15 +1,52 @@
-"""Global exception handlers that keep error responses safe and consistent."""
+"""Global exception handlers with safe JSON errors and optional error webhook alerts."""
 
+import json
 import logging
+import threading
+import urllib.request
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.core.config import get_settings
 from app.core.security import FileValidationError
 
 logger = logging.getLogger("privacylens.errors")
+
+
+def notify_error_webhook(event_type: str, method: str, path: str, error_class: str) -> None:
+    """Best-effort, non-blocking alert to an optional server-side webhook (no secrets/PII)."""
+    webhook_url = get_settings().error_webhook_url.strip()
+    if not webhook_url or not webhook_url.startswith("https://"):
+        return
+
+    payload = json.dumps(
+        {
+            "text": f"[PrivacyLens] {event_type} on {method} {path} ({error_class})",
+            "service": "privacylens-backend",
+            "event_type": event_type,
+            "method": method,
+            "path": path,
+            "error_class": error_class,
+        }
+    ).encode("utf-8")
+
+    def _send() -> None:
+        try:
+            req = urllib.request.Request(
+                webhook_url,
+                data=payload,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=3):
+                pass
+        except Exception:
+            pass
+
+    threading.Thread(target=_send, daemon=True).start()
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -56,6 +93,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             extra={"path": request.url.path, "method": request.method},
             exc_info=exc,
         )
+        notify_error_webhook("database_error", request.method, request.url.path, type(exc).__name__)
         return JSONResponse(
             status_code=503,
             content={
@@ -71,6 +109,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             extra={"path": request.url.path, "method": request.method},
             exc_info=exc,
         )
+        notify_error_webhook("unhandled_error", request.method, request.url.path, type(exc).__name__)
         return JSONResponse(
             status_code=500,
             content={

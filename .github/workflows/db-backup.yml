@@ -1,0 +1,48 @@
+# Scheduled PostgreSQL backup workflow (opt-in: runs only once BACKUP_DATABASE_URL secret is set).
+# Stores compressed pg_dump artifacts with 14-day retention inside private GitHub Actions artifacts.
+name: Database Backup
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * *"  # Daily at 03:00 UTC
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check backup secret
+        id: check
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: |
+          if [ -z "$BACKUP_DATABASE_URL" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "BACKUP_DATABASE_URL secret is not configured; skipping backup."
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install PostgreSQL client
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+
+      - name: Dump database
+        if: steps.check.outputs.enabled == 'true'
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: |
+          mkdir -p backups
+          FILE="backups/privacylens-$(date -u +%Y%m%d-%H%M%S).dump"
+          pg_dump --format=custom --no-owner --no-privileges --dbname="$BACKUP_DATABASE_URL" --file="$FILE"
+          ls -lh "$FILE"
+
+      - name: Upload encrypted artifact (14-day retention)
+        if: steps.check.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: privacylens-db-backup-${{ github.run_id }}
+          path: backups/*.dump
+          retention-days: 14

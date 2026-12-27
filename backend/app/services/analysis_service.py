@@ -67,6 +67,14 @@ def enqueue_analysis_job(
         raise HTTPException(status_code=400, detail="Demo records cannot be queued for real APK parsing.")
     if not can_write_record(apk_file.owner_key, owner_key, apk_file.is_demo):
         raise HTTPException(status_code=403, detail="You do not have permission to analyze this upload.")
+    if apk_file.binary_deleted:
+        raise HTTPException(
+            status_code=410,
+            detail=(
+                "The raw APK binary was automatically removed after analysis for your privacy. "
+                "Upload the .apk file again to run a fresh analysis."
+            ),
+        )
 
     job = AnalysisJob(
         apk_file_id=apk_file.id,
@@ -116,6 +124,15 @@ def retry_analysis_job(
         raise HTTPException(status_code=403, detail="You do not have permission to start or retry this analysis.")
     if not job.apk_file_id:
         raise HTTPException(status_code=400, detail="Associated APK file is unavailable.")
+    apk_file = db.get(APKFile, job.apk_file_id)
+    if apk_file and apk_file.binary_deleted:
+        raise HTTPException(
+            status_code=410,
+            detail=(
+                "The raw APK binary was automatically removed after analysis for your privacy. "
+                "Upload the .apk file again to re-analyze."
+            ),
+        )
     if job.status == "processing":
         raise HTTPException(status_code=409, detail="Analysis job is currently processing.")
 
@@ -418,6 +435,8 @@ def get_analysis_detail(
     return AnalysisDetailResponse(
         id=job.id,
         apk_file_id=job.apk_file_id,
+        apk_binary_deleted=bool(apk_file.binary_deleted) if apk_file else False,
+        apk_binary_deleted_at=apk_file.binary_deleted_at if apk_file else None,
         original_filename=apk_file.original_filename if apk_file else None,
         status=job.status,
         progress_pct=job.progress_pct,

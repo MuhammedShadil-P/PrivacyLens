@@ -83,6 +83,11 @@ def create_app() -> FastAPI:
             limit_rule: tuple[str, int] | None = None
             if method == "POST" and path == "/api/v1/uploads":
                 limit_rule = ("uploads", active_settings.rate_limit_uploads_per_min)
+            elif method == "POST" and path in (
+                "/api/v1/auth/password/reset-request",
+                "/api/v1/auth/password/reset-confirm",
+            ):
+                limit_rule = ("password_reset", active_settings.rate_limit_password_reset_per_min)
             elif method == "POST" and path in ("/api/v1/auth/login", "/api/v1/auth/register"):
                 limit_rule = ("auth", active_settings.rate_limit_auth_per_min)
             elif method == "POST" and path == "/api/v1/assistant/ask":

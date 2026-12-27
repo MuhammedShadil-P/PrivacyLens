@@ -85,6 +85,12 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <ApiStatusPill compact />
             <ThemeToggle />
           </div>
+          <Link
+            to="/privacy"
+            className="block text-center text-[11px] text-muted-foreground hover:text-foreground hover:underline"
+          >
+            Privacy Policy
+          </Link>
         </div>
       </aside>
 

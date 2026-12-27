@@ -24,6 +24,8 @@ services:
         value: "true"
       - key: AUTO_ANALYZE_ON_UPLOAD
         value: "true"
+      - key: AUTO_DELETE_APK_AFTER_ANALYSIS
+        value: "true"
       - key: QUEUE_BACKEND
         value: inline
       - key: ANALYZER_TIMEOUT_SECONDS

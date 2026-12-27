@@ -1,8 +1,9 @@
 """Application, APKFile, and Watchlist foundation models."""
 
+from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -54,6 +55,8 @@ class APKFile(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
     validation_status: Mapped[str] = mapped_column(String(32), default="validated", nullable=False)
     validation_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    binary_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    binary_deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     owner_key: Mapped[Optional[str]] = mapped_column(String(80), index=True, nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 

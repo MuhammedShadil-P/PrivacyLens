@@ -68,6 +68,9 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
             <Link to="/reports" className="hover:text-foreground">
               Sample Reports (DEMO)
             </Link>
+            <Link to="/privacy" className="hover:text-foreground">
+              Privacy Policy
+            </Link>
           </div>
         </div>
       </footer>

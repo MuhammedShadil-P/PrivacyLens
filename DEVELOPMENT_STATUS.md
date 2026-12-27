@@ -28,6 +28,14 @@
 - **Removed stale phase labels:** Cleaned `"Phase 1"`–`"Phase 6"` text across frontend pages, footer, validation messages, `DemoBadge`, settings, health check, and services.
 - **Updated docs:** Refreshed `README.md`, `docs/DEPLOYMENT.md`, and `DEVELOPMENT_STATUS.md`.
 
+### 4. Ready for Real Users
+- **Automatic APK binary removal & manual delete:** `AUTO_DELETE_APK_AFTER_ANALYSIS=true` deletes raw `.apk` files immediately after completed/partial analysis (retaining SHA-256 and report findings; retry returns `410 Gone` with re-upload guidance). Manual **Delete** buttons added to `UploadPage.tsx` and `ReportDetailPage.tsx`.
+- **Account controls:** Added `POST /auth/password/change` (revokes other sessions), `POST /auth/password/reset-request` & `/reset-confirm` (single-use SHA-256 hashed tokens, non-enumerating responses; email delivery requires SMTP/Resend), and `DELETE /auth/account` (removes DB records and disk binaries).
+- **Privacy Policy page (`/privacy`):** Plain-language disclosure of stored data, retention, auto-removal, guest/account scoping, and January 25, 2027 free-tier DB expiry notice.
+- **Clear upload states:** Standardized human-friendly labels (`Waiting to start`, `Waiting in queue`, `Analysing…`, `Failed` with reason, `Done`, `Done (with notes)`).
+- **Error monitoring & DB backups:** Added optional `ERROR_WEBHOOK_URL` alert hook in `backend/app/core/exceptions.py`, PowerShell backup script (`scripts/backup_db.ps1`), and opt-in daily backup workflow (`.github/workflows/db-backup.yml`).
+- **Tests:** 66/66 backend `pytest` tests and 8/8 frontend `vitest` tests pass.
+
 ## Honest Remaining Items / Manual Steps
 - **Vercel env var:** Confirm `VITE_API_BASE_URL` is set to `/api/v1` in Vercel Project Settings so requests go through the new `/api` proxy (same-origin cookies).
 - **Render Postgres 30-day expiry:** Free Render Postgres expires 30 days after creation; migrate to a persistent free Postgres provider (e.g., Neon/Supabase) or upgrade before expiry.
