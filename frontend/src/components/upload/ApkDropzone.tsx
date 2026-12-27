@@ -120,7 +120,7 @@ export function ApkDropzone({
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-foreground">{selectedFile.name}</p>
               <p className="text-xs text-muted-foreground">
-                {formatBytes(selectedFile.size)} · Ready for Phase 1 validation &amp; storage
+                {formatBytes(selectedFile.size)} · Ready for static validation &amp; SHA-256 hashing
               </p>
             </div>
           </div>

@@ -12,7 +12,7 @@ from app.schemas.app import (
 )
 
 DEMO_APPS_NOTICE = (
-    "Items marked DEMO are illustrative Phase 1 seed entries, not results from real APK scanning."
+    "Items marked DEMO are illustrative seed entries, not results from real APK scanning."
 )
 
 
@@ -89,7 +89,7 @@ def inspect_play_store_url(db: Session, url: str) -> PlayUrlInspectResponse:
         explanation = (
             f"Extracted package ID '{package_name}' and matched an illustrative DEMO record. "
             "Important: a Google Play URL does not automatically provide the APK binary for "
-            "analysis. Upload an APK file directly once the Phase 2 analysis engine is enabled."
+            "analysis. Upload an APK file directly for real static analysis."
         )
     elif matched_schema:
         explanation = (
@@ -100,7 +100,7 @@ def inspect_play_store_url(db: Session, url: str) -> PlayUrlInspectResponse:
         explanation = (
             f"Extracted package ID '{package_name}'. No matching record exists in PrivacyLens yet. "
             "Important: a Google Play URL does not automatically provide the APK binary for "
-            "analysis — real APK scanning requires an uploaded binary and is scheduled for Phase 2."
+            "analysis — real APK scanning requires uploading the .apk binary."
         )
 
     return PlayUrlInspectResponse(

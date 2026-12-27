@@ -3,6 +3,7 @@
 import hashlib
 import os
 import re
+import stat
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -81,7 +82,7 @@ def validate_apk_extension(filename: str) -> None:
     lower = filename.lower()
     if not any(lower.endswith(ext) for ext in ALLOWED_EXTENSIONS):
         raise FileValidationError(
-            "Unsupported file type. Only Android .apk files are accepted in Phase 1.",
+            "Unsupported file type. Only Android .apk files are accepted.",
             status_code=400,
         )
 
@@ -89,6 +90,12 @@ def validate_apk_extension(filename: str) -> None:
 def validate_zip_magic_bytes(header: bytes) -> bool:
     """Verify the first bytes match a ZIP archive signature (APKs are ZIP files)."""
     return any(header.startswith(sig) for sig in ZIP_MAGIC_SIGNATURES)
+
+
+def _is_symlink_member(info: zipfile.ZipInfo) -> bool:
+    """Detect POSIX symlink entries inside a ZIP archive (defense-in-depth)."""
+    unix_mode = (info.external_attr >> 16) & 0o170000
+    return unix_mode == stat.S_IFLNK
 
 
 def _has_unsafe_archive_member_path(member_name: str) -> bool:
@@ -142,6 +149,11 @@ def inspect_zip_archive_safety(
         if _has_unsafe_archive_member_path(info.filename):
             raise FileValidationError(
                 "Archive rejected: unsafe member path detected (possible path traversal).",
+                status_code=400,
+            )
+        if _is_symlink_member(info):
+            raise FileValidationError(
+                "Archive rejected: symbolic link entry detected inside ZIP archive.",
                 status_code=400,
             )
         if info.flag_bits & 0x1:

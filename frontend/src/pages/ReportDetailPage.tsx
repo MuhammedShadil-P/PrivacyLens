@@ -524,7 +524,7 @@ export function ReportDetailPage() {
             <CardDescription>
               {report.is_demo
                 ? 'Illustrative manifest declarations (DEMO fixture).'
-                : 'Exact strings from AndroidManifest.xml. Declared permissions do not prove runtime usage or malice; classification starts in Phase 3.'}
+                : 'Exact strings from AndroidManifest.xml enriched by the neutral permission catalog. Declared permissions do not prove runtime usage or malice.'}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -656,8 +656,8 @@ export function ReportDetailPage() {
                     SDK Detections ({report.sdks.length})
                   </CardTitle>
                   <CardDescription>
-                    Illustrative analytics, ads, and diagnostic SDK entries (DEMO only; Phase 4
-                    implements real SDK detection).
+                    Illustrative analytics, ads, and diagnostic SDK entries (DEMO fixture; real
+                    analyses detect SDK signatures statically from DEX packages).
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">

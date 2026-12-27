@@ -100,9 +100,9 @@ export function UploadPage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow={<Badge variant="accent">Static APK Analyzer · Phase 2</Badge>}
+        eyebrow={<Badge variant="accent">Static APK Analyzer</Badge>}
         title="Upload & Analyze an Android APK"
-        description="Submit an .apk binary for safe static inspection inside an isolated non-root worker. PrivacyLens extracts metadata, AndroidManifest.xml, declared permissions, components, certificates, and SHA-256 without executing the APK."
+        description="Submit an .apk binary for safe static inspection inside an isolated non-root worker. PrivacyLens extracts metadata, AndroidManifest.xml, declared permissions, components, certificates, DEX evidence, SDKs, and SHA-256 without executing the APK."
       />
 
       <ApkDropzone

@@ -124,3 +124,19 @@ def test_inspect_zip_archive_safety_rejects_zip_bomb_ratio(tmp_path: Path) -> No
 
     with pytest.raises(FileValidationError, match="compression ratio|ZIP bomb"):
         inspect_zip_archive_safety(bomb_path)
+
+
+def test_upload_rejects_zip_with_symlink_member(client: TestClient) -> None:
+    import stat
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        info = zipfile.ZipInfo("evil_link")
+        info.external_attr = (stat.S_IFLNK | 0o777) << 16
+        zf.writestr(info, b"/etc/passwd")
+    response = client.post(
+        "/api/v1/uploads",
+        files={"file": ("symlink.apk", buf.getvalue(), "application/vnd.android.package-archive")},
+    )
+    assert response.status_code == 400
+    assert "symbolic link" in response.json()["detail"].lower()

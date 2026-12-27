@@ -23,7 +23,16 @@ import { Badge } from '@/components/ui/Badge';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { appAccentClass } from '@/lib/utils';
 
-const CATEGORIES = ['All', 'Weather', 'Productivity', 'Health & Fitness', 'Tools'];
+const CATEGORIES = [
+  'All',
+  'Calculator',
+  'Photography',
+  'Navigation',
+  'Weather',
+  'Productivity',
+  'Health & Fitness',
+  'Tools',
+];
 
 export function SearchPage() {
   const [appliedQuery, setAppliedQuery] = useState('');
@@ -85,7 +94,7 @@ export function SearchPage() {
           <strong className="font-semibold">Important:</strong> A Google Play Store URL does{' '}
           <strong>not</strong> automatically provide the APK binary for analysis. PrivacyLens can
           safely extract the package ID and check local records, while actual APK analysis requires
-          uploading a binary (Phase 2).
+          uploading an APK binary directly.
         </p>
       </div>
 

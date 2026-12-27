@@ -41,12 +41,13 @@ export function riskBadgeTone(level?: string | null): {
   label: string;
 } {
   switch ((level || '').toLowerCase()) {
+    case 'informational':
     case 'low':
       return {
         bg: 'bg-emerald-500/10',
         text: 'text-emerald-700 dark:text-emerald-300',
         border: 'border-emerald-500/20',
-        label: 'Low (Demo)',
+        label: level === 'low' ? 'Low (Demo)' : 'Informational',
       };
     case 'moderate':
       return {
@@ -55,26 +56,35 @@ export function riskBadgeTone(level?: string | null): {
         border: 'border-violet-500/20',
         label: 'Moderate (Demo)',
       };
+    case 'review_recommended':
     case 'elevated':
       return {
         bg: 'bg-amber-500/10',
         text: 'text-amber-700 dark:text-amber-300',
         border: 'border-amber-500/20',
-        label: 'Elevated (Demo)',
+        label: level === 'elevated' ? 'Elevated (Demo)' : 'Review recommended',
       };
+    case 'high_sensitivity':
     case 'high':
       return {
         bg: 'bg-rose-500/10',
         text: 'text-rose-700 dark:text-rose-300',
         border: 'border-rose-500/20',
-        label: 'High (Demo)',
+        label: level === 'high' ? 'High (Demo)' : 'High sensitivity',
+      };
+    case 'insufficient_evidence':
+      return {
+        bg: 'bg-muted',
+        text: 'text-muted-foreground',
+        border: 'border-border',
+        label: 'Insufficient evidence',
       };
     default:
       return {
         bg: 'bg-muted',
         text: 'text-muted-foreground',
         border: 'border-border',
-        label: 'Queued (Phase 1)',
+        label: 'Pending analysis',
       };
   }
 }

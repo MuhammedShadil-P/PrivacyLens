@@ -43,28 +43,28 @@ const FEATURES = [
     title: 'DEX & SDK Detection',
     description:
       'Identify analytics, advertising, attribution, and diagnostic SDKs and sensitive API references.',
-    phase: 'Planned · Phase 4',
+    phase: 'Live',
   },
   {
     icon: Eye,
     title: 'App Identity & Clone Watch',
     description:
       'Compare package identifiers, signing certificates, and developer metadata to surface anomalies.',
-    phase: 'Planned · Phase 4',
+    phase: 'Live',
   },
   {
     icon: GitCompare,
     title: 'Comparison Studio & Timeline',
     description:
       'Compare two apps or historical builds side by side to spot permission and certificate changes.',
-    phase: 'Planned · Phase 5',
+    phase: 'Live',
   },
   {
     icon: FileSearch,
     title: 'Ask PrivacyLens AI & PDF Reports',
     description:
       'Evidence-grounded explanations and printable PDF privacy briefs with guest and saved accounts.',
-    phase: 'Planned · Phase 5–6',
+    phase: 'Live',
   },
 ];
 
@@ -93,7 +93,7 @@ export function LandingPage() {
       <section className="mx-auto max-w-6xl px-4 pb-16 pt-16 text-center sm:px-6 sm:pt-24">
         <div className="inline-flex items-center gap-2 rounded-full border border-violet-500/20 bg-surface/80 px-3.5 py-1.5 text-xs font-medium text-muted-foreground shadow-sm backdrop-blur">
           <Sparkles className="h-3.5 w-3.5 text-accent" />
-          <span>Phase 3 Privacy Intelligence Live</span>
+          <span>Static Analysis &amp; Intelligence Live</span>
           <span className="h-1 w-1 rounded-full bg-border" />
           <span className="text-violet-600 dark:text-violet-300">Android Privacy Intelligence</span>
         </div>
@@ -223,7 +223,7 @@ export function LandingPage() {
                 Illustrative Purpose-Matching Examples
               </h2>
               <p className="text-xs text-muted-foreground">
-                Examples powered by the deterministic Phase 3 rule engine — never proof of malice.
+                Examples powered by the deterministic purpose-matching rule engine — never proof of malice.
               </p>
             </div>
             <DemoBadge label="DEMO ILLUSTRATION" />

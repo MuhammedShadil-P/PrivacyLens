@@ -47,19 +47,22 @@ export function DashboardPage() {
     : '0';
 
   const chartData = demoAnalyses.map((item) => ({
-    name: item.application?.name.replace(' Demo', '') ?? 'App',
+    name: (item.application?.name ?? 'App').replace(/\s*\(DEMO\)|\s*Demo/gi, '').trim(),
     score: item.risk_score ?? 0,
     permissions: item.total_permissions,
-    level: item.risk_level ?? 'low',
+    level: item.risk_level ?? 'informational',
   }));
 
   const barColor = (level: string) => {
     switch (level) {
       case 'high':
+      case 'high_sensitivity':
         return '#f43f5e';
       case 'elevated':
+      case 'review_recommended':
         return '#f59e0b';
       case 'low':
+      case 'informational':
         return '#10b981';
       default:
         return '#7c5cfc';
@@ -73,12 +76,12 @@ export function DashboardPage() {
       <PageHeader
         eyebrow={
           <>
-            <Badge variant="accent">Phase 2 Workspace</Badge>
+            <Badge variant="accent">PrivacyLens Workspace</Badge>
             <DemoBadge label="Sample Data Marked DEMO" />
           </>
         }
         title="Welcome to PrivacyLens"
-        description="Monitor your Phase 1 API foundation, manage safe APK intake uploads, and explore clearly labeled demonstration privacy reports."
+        description="Monitor live API health, manage safe APK uploads, and explore real static analyses alongside clearly labeled demonstration reports."
         actions={
           <>
             <Link to="/search">
@@ -262,7 +265,10 @@ export function DashboardPage() {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <p className="truncate text-sm font-medium text-foreground">
-                          {analysis.application?.name ?? 'Uploaded APK (Queued)'}
+                          {analysis.app_label ??
+                            analysis.application?.name ??
+                            analysis.original_filename ??
+                            'Uploaded APK'}
                         </p>
                         {analysis.is_demo && <FlaskConical className="h-3 w-3 shrink-0 text-accent" />}
                       </div>
@@ -276,9 +282,9 @@ export function DashboardPage() {
                     <span
                       className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${tone.bg} ${tone.text} ${tone.border}`}
                     >
-                      {analysis.is_demo && analysis.risk_score !== null
+                      {analysis.risk_score !== null
                         ? `${Math.round(analysis.risk_score)}`
-                        : 'Queued'}
+                        : analysis.status}
                     </span>
                   </Link>
                 );
@@ -383,10 +389,11 @@ export function DashboardPage() {
       <div className="flex items-start gap-3 rounded-2xl border border-violet-500/20 bg-accent-soft/50 p-4 text-xs leading-relaxed text-muted-foreground">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
         <p>
-          <strong className="font-semibold text-foreground">Phase 1 transparency notice:</strong>{' '}
-          All sample applications, scores, permissions, and SDK entries on this dashboard are{' '}
-          <strong className="text-foreground">DEMO</strong> fixtures seeded into PostgreSQL. A
-          permissions list alone never proves an app is malicious.
+          <strong className="font-semibold text-foreground">Transparency notice:</strong>{' '}
+          Sample applications and illustrative scores marked{' '}
+          <strong className="text-foreground">DEMO</strong> are seeded into PostgreSQL and kept
+          separate from real static APK analyses. Declared permissions never prove runtime use or
+          malicious intent.
         </p>
       </div>
     </div>

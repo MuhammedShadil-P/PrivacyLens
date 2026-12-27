@@ -28,8 +28,13 @@ logger = logging.getLogger("privacylens.uploads")
 
 CHUNK_SIZE = 1024 * 1024  # 1 MiB streaming chunks
 PHASE1_INTAKE_NOTE = (
-    "File passed intake checks (extension, size, ZIP header & central directory safety) "
+    "File passed intake checks (extension, size, ZIP header, symlink & central directory safety) "
     "and was queued for isolated static APK analysis without execution."
+)
+MANUAL_START_NOTE = (
+    "File passed intake checks and was stored safely without execution. "
+    "Automated background worker analysis is disabled on this deployment; run locally via "
+    "Docker Compose for full isolated APK/DEX analysis."
 )
 QUEUED_STEP_NOTE = "Queued for isolated static analyzer worker"
 
@@ -137,12 +142,13 @@ async def handle_apk_upload(
         db.flush()
 
         initial_status = "queued" if settings.auto_analyze_on_upload else "awaiting_start"
+        initial_message = PHASE1_INTAKE_NOTE if settings.auto_analyze_on_upload else MANUAL_START_NOTE
         job = AnalysisJob(
             apk_file_id=apk_record.id,
             status=initial_status,
             progress_pct=0,
-            current_step=QUEUED_STEP_NOTE if settings.auto_analyze_on_upload else "Awaiting manual analysis start",
-            status_message=PHASE1_INTAKE_NOTE,
+            current_step=QUEUED_STEP_NOTE if settings.auto_analyze_on_upload else "Awaiting worker (manual mode)",
+            status_message=initial_message,
             engine_version=ANALYZER_ENGINE_VERSION,
             is_demo=False,
         )
@@ -165,7 +171,7 @@ async def handle_apk_upload(
         extra={"upload_id": apk_record.id},
     )
 
-    analysis_note = PHASE1_INTAKE_NOTE
+    analysis_note = PHASE1_INTAKE_NOTE if settings.auto_analyze_on_upload else MANUAL_START_NOTE
     if settings.auto_analyze_on_upload:
         dispatched = dispatch_analysis_job(job.id, settings)
         if settings.queue_backend.lower() == "celery" and not dispatched:

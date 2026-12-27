@@ -74,10 +74,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
           <div className="rounded-xl border border-violet-500/20 bg-accent-soft/60 p-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-violet-700 dark:text-violet-300">
               <ShieldCheck className="h-3.5 w-3.5" />
-              Phase 6 Complete
+              PrivacyLens Platform
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-              Hybrid accounts, watchlists, settings &amp; grounded Ask PrivacyLens assistant.
+              Isolated static analyzer, intelligence, comparisons, PDF reports &amp; grounded AI.
             </p>
           </div>
           <div className="flex items-center justify-between gap-2">
@@ -126,7 +126,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
               </Link>
             ))}
           </nav>
-          <div className="mt-6 border-t border-border pt-4">
+          <div className="mt-6 space-y-3 border-t border-border pt-4">
+            <ExperienceModeToggle />
             <ApiStatusPill />
           </div>
         </div>

@@ -10,6 +10,7 @@ from app.core.security import (
     MAX_ZIP_UNCOMPRESSED_BYTES,
     MIN_BYTES_FOR_RATIO_CHECK,
     _has_unsafe_archive_member_path,
+    _is_symlink_member,
     validate_zip_magic_bytes,
 )
 
@@ -111,6 +112,12 @@ def validate_apk_archive(
                 error_code="unsafe_archive_path",
                 error_message="Archive contains unsafe member paths (possible Zip Slip traversal).",
             )
+        if _is_symlink_member(info):
+            return ValidationResult(
+                valid=False,
+                error_code="unsafe_symlink_entry",
+                error_message="Archive rejected: symbolic link entries are not permitted.",
+            )
         if info.flag_bits & 0x1:
             has_encrypted = True
 
@@ -157,7 +164,7 @@ def validate_apk_archive(
         warnings.append("Archive declares encrypted ZIP entries; some data may be unreadable.")
     if dex_count == 0:
         warnings.append(
-            "No root classes*.dex entries detected (Phase 2 does not inspect DEX bytecode)."
+            "No root classes*.dex entries detected; static DEX and SDK inspection are unavailable."
         )
 
     return ValidationResult(
