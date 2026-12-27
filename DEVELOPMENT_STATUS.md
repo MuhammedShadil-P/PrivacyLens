@@ -36,6 +36,14 @@
 - **Error monitoring & DB backups:** Added optional `ERROR_WEBHOOK_URL` alert hook in `backend/app/core/exceptions.py`, PowerShell backup script (`scripts/backup_db.ps1`), and opt-in daily backup workflow (`.github/workflows/db-backup.yml`).
 - **Tests:** 66/66 backend `pytest` tests and 8/8 frontend `vitest` tests pass.
 
+### 5. Focused Security Audit & Hardening Phase
+- **CSRF Origin / Referer / Sec-Fetch-Site guard (`backend/app/core/csrf.py`):** Rejects untrusted cross-site mutating requests on `/api/*` with `403 csrf_origin_rejected`; preserves same-origin proxy (Vercel `/api` → Render) and `CORS_ORIGINS`.
+- **Cookie clearing hardening (`backend/app/core/auth.py`, `auth.py`):** Matches `secure=settings.cookie_secure` when clearing `plens_session` and clears `plens_guest` on logout/account deletion for shared-browser safety.
+- **Worker cross-tenant leak fixed (`backend/app/analyzer/worker.py`):** Scoped worker-side `IdentityReference` matching to `is_demo=True` or `job.owner_key` only (previously queried all references across tenants).
+- **Public catalog isolation (`backend/app/services/app_service.py`):** Restricted `/apps` and `/apps/play-url-inspect` to `is_demo=True` or `PUBLIC_CATALOG` records only.
+- **APK subprocess & Docker hardening (`worker.py`, `runner.py`, `docker-compose.yml`):** Added `cwd=tmp_dir`, `close_fds=True`, `TMPDIR`/`TEMP`/`TMP` isolation, symlink/regular-file checks, 32 MiB output ceiling, `RLIMIT_NOFILE=64`, `umask(0o077)`, `no-new-privileges`, `cap_drop: ALL` on `backend`, and replaced stale `phase-6` compose default.
+- **Cloud APK Architecture Blueprint:** Added `docs/CLOUD_ARCHITECTURE.md` (zero paid infrastructure changes).
+
 ## Honest Remaining Items / Manual Steps
 - **Vercel env var:** Confirm `VITE_API_BASE_URL` is set to `/api/v1` in Vercel Project Settings so requests go through the new `/api` proxy (same-origin cookies).
 - **Render Postgres 30-day expiry:** Free Render Postgres expires 30 days after creation; migrate to a persistent free Postgres provider (e.g., Neon/Supabase) or upgrade before expiry.

@@ -20,7 +20,7 @@ import tempfile
 import time
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.analyzer import ANALYZER_ENGINE_VERSION
@@ -90,17 +90,29 @@ def _claim_next_job(db: Session, worker_id: str) -> AnalysisJob | None:
     return job
 
 
-def _build_sandbox_env(max_upload_mb: int, max_mem_mb: int, timeout_seconds: int) -> dict[str, str]:
+def _build_sandbox_env(
+    max_upload_mb: int,
+    max_mem_mb: int,
+    timeout_seconds: int,
+    tmp_dir: str = "/tmp",
+) -> dict[str, str]:
     """Build a stripped subprocess environment containing zero DB credentials or secrets."""
+    app_root = str(Path(__file__).resolve().parents[2])
     return {
         "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
-        "PYTHONPATH": os.environ.get("PYTHONPATH", "/app"),
+        "PYTHONPATH": os.environ.get("PYTHONPATH", app_root),
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONUNBUFFERED": "1",
+        "TMPDIR": tmp_dir,
+        "TEMP": tmp_dir,
+        "TMP": tmp_dir,
         "MAX_UPLOAD_SIZE_MB": str(max_upload_mb),
         "ANALYZER_MAX_MEMORY_MB": str(max_mem_mb),
         "ANALYZER_TIMEOUT_SECONDS": str(timeout_seconds),
     }
+
+
+MAX_WORKER_OUTPUT_BYTES = 32 * 1024 * 1024  # 32 MiB ceiling on parser JSON output
 
 
 def run_isolated_subprocess(
@@ -109,19 +121,31 @@ def run_isolated_subprocess(
     max_upload_mb: int = 100,
     max_mem_mb: int = 450,
 ) -> dict[str, Any]:
-    """Execute analyzer runner in a separate subprocess with timeout & minimal env."""
+    """Execute analyzer runner in a separate subprocess with timeout, cwd isolation & minimal env."""
+    if apk_path.is_symlink() or not apk_path.is_file():
+        return {
+            "engine_version": ANALYZER_ENGINE_VERSION,
+            "overall_status": "failed",
+            "error_code": "invalid_apk_path",
+            "error_message": "Stored APK file reference is invalid or unavailable.",
+            "summary": "Analysis rejected an invalid file path safely.",
+        }
+
     with tempfile.TemporaryDirectory(prefix="plens_analysis_") as tmp_dir:
         output_file = Path(tmp_dir) / "result.json"
         env = _build_sandbox_env(
             max_upload_mb=max_upload_mb,
             max_mem_mb=max_mem_mb,
             timeout_seconds=timeout_seconds,
+            tmp_dir=tmp_dir,
         )
 
         try:
             proc = subprocess.run(
                 [sys.executable, "-m", "app.analyzer.runner", str(apk_path), str(output_file)],
                 env=env,
+                cwd=tmp_dir,
+                close_fds=True,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -142,7 +166,7 @@ def run_isolated_subprocess(
                 ],
             }
 
-        if proc.returncode != 0 or not output_file.exists():
+        if proc.returncode != 0 or not output_file.exists() or output_file.is_symlink():
             return {
                 "engine_version": ANALYZER_ENGINE_VERSION,
                 "overall_status": "failed",
@@ -158,6 +182,14 @@ def run_isolated_subprocess(
             }
 
         try:
+            if output_file.stat().st_size > MAX_WORKER_OUTPUT_BYTES:
+                return {
+                    "engine_version": ANALYZER_ENGINE_VERSION,
+                    "overall_status": "failed",
+                    "error_code": "output_limit_exceeded",
+                    "error_message": "Analyzer output exceeded the 32 MiB safety ceiling.",
+                    "summary": "Analysis output rejected due to size limit.",
+                }
             return json.loads(output_file.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError):
             return {
@@ -251,7 +283,16 @@ def persist_analysis_payload(
         has_version = bool(payload.get("version_name") or payload.get("version_code") is not None)
         linked_app = job.application
 
-        ref_rows = db.scalars(select(IdentityReference)).all()
+        # STRICT TENANT ISOLATION: only compare against shared DEMO references or references
+        # owned by this job's owner_key — never leak another user's private references.
+        ref_stmt = select(IdentityReference)
+        if job.owner_key:
+            ref_stmt = ref_stmt.where(
+                or_(IdentityReference.is_demo.is_(True), IdentityReference.owner_key == job.owner_key)
+            )
+        else:
+            ref_stmt = ref_stmt.where(IdentityReference.is_demo.is_(True))
+        ref_rows = db.scalars(ref_stmt).all()
         ref_dicts = [
             {
                 "id": r.id,

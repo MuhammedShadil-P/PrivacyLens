@@ -22,6 +22,7 @@ from app.core.auth import (
     verify_password,
 )
 from app.core.config import Settings, get_settings
+from app.core.ownership import GUEST_COOKIE_NAME
 from app.database.session import get_db
 from app.models import (
     APKFile,
@@ -156,6 +157,7 @@ def logout(
     request: Request,
     response: Response,
     db: DBSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> dict:
     raw_token = request.cookies.get(SESSION_COOKIE_NAME)
     if raw_token:
@@ -165,7 +167,14 @@ def logout(
         if sess:
             sess.revoked = True
             db.commit()
-    clear_session_cookie(response)
+    clear_session_cookie(response, settings)
+    response.delete_cookie(
+        key=GUEST_COOKIE_NAME,
+        path="/",
+        samesite="lax",
+        httponly=True,
+        secure=settings.cookie_secure,
+    )
     return {"authenticated": False}
 
 
@@ -299,6 +308,7 @@ def delete_account(
     response: Response,
     user: User = Depends(require_user),
     db: DBSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> dict:
     """Permanently delete the authenticated user's account, sessions, and all owned data."""
     if not verify_password(payload.password, user.hashed_password):
@@ -378,7 +388,14 @@ def delete_account(
         except OSError:
             pass
 
-    clear_session_cookie(response)
+    clear_session_cookie(response, settings)
+    response.delete_cookie(
+        key=GUEST_COOKIE_NAME,
+        path="/",
+        samesite="lax",
+        httponly=True,
+        secure=settings.cookie_secure,
+    )
     return {
         "deleted": True,
         "message": "Your account and all associated uploads, reports, comparisons, and settings have been deleted.",

@@ -28,7 +28,11 @@ def list_applications(
     limit: int = 25,
     offset: int = 0,
 ) -> ApplicationListResponse:
-    stmt = select(Application)
+    # Public catalog only ever exposes DEMO seed entries or explicitly public catalog rows —
+    # never private user-uploaded applications.
+    stmt = select(Application).where(
+        or_(Application.is_demo.is_(True), Application.data_origin == "PUBLIC_CATALOG")
+    )
 
     if not include_demo:
         stmt = stmt.where(Application.is_demo.is_(False))
@@ -62,7 +66,12 @@ def list_applications(
 
 
 def get_application_by_id(db: Session, app_id: str) -> ApplicationSummary | None:
-    row = db.get(Application, app_id)
+    row = db.scalar(
+        select(Application).where(
+            Application.id == app_id,
+            or_(Application.is_demo.is_(True), Application.data_origin == "PUBLIC_CATALOG"),
+        )
+    )
     if not row:
         return None
     return ApplicationSummary.model_validate(row)
@@ -82,7 +91,12 @@ def inspect_play_store_url(db: Session, url: str) -> PlayUrlInspectResponse:
             ),
         )
 
-    matched = db.scalar(select(Application).where(Application.package_name == package_name))
+    matched = db.scalar(
+        select(Application).where(
+            Application.package_name == package_name,
+            or_(Application.is_demo.is_(True), Application.data_origin == "PUBLIC_CATALOG"),
+        )
+    )
     matched_schema = ApplicationSummary.model_validate(matched) if matched else None
 
     if matched_schema and matched_schema.is_demo:

@@ -51,7 +51,7 @@ services:
     environment:
       APP_NAME: ${APP_NAME:-PrivacyLens}
       ENVIRONMENT: ${ENVIRONMENT:-development}
-      APP_PHASE: ${APP_PHASE:-phase-6}
+      APP_PHASE: ${APP_PHASE:-production}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DEMO_MODE_ENABLED: ${DEMO_MODE_ENABLED:-true}
       AUTO_ANALYZE_ON_UPLOAD: ${AUTO_ANALYZE_ON_UPLOAD:-true}
@@ -66,6 +66,10 @@ services:
     volumes:
       - ./backend:/app
       - apk_uploads:/app/uploads
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3).read()\""]
       interval: 10s

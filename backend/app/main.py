@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.v1.router import api_router
 from app.core.config import get_settings
+from app.core.csrf import is_csrf_request_allowed
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.rate_limit import extract_client_ip, rate_limiter
@@ -74,8 +75,24 @@ def create_app() -> FastAPI:
             if path.startswith("/api/"):
                 resp.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
 
-        # Sliding-window rate limiting using real client IP across sensitive/expensive endpoints
+        # Defense-in-depth CSRF Origin / Referer / Sec-Fetch-Site check on state-changing requests
         active_settings = app.dependency_overrides.get(get_settings, get_settings)()
+        if request.url.path.startswith("/api/"):
+            csrf_ok, csrf_reason = is_csrf_request_allowed(
+                request, active_settings.cors_origin_list
+            )
+            if not csrf_ok:
+                response = JSONResponse(
+                    status_code=403,
+                    content={
+                        "error": "csrf_origin_rejected",
+                        "detail": csrf_reason or "Cross-site request blocked for security.",
+                    },
+                )
+                _apply_security_headers(response, request_id, request.url.path)
+                return response
+
+        # Sliding-window rate limiting using real client IP across sensitive/expensive endpoints
         if active_settings.environment != "test":
             client_ip = extract_client_ip(request)
             path = request.url.path

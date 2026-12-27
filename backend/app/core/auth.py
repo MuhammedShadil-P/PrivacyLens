@@ -77,8 +77,15 @@ def set_session_cookie(response: Response, raw_token: str, settings: Settings) -
     )
 
 
-def clear_session_cookie(response: Response) -> None:
-    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/", samesite="lax", httponly=True)
+def clear_session_cookie(response: Response, settings: Settings | None = None) -> None:
+    is_secure = settings.cookie_secure if settings is not None else False
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME,
+        path="/",
+        samesite="lax",
+        httponly=True,
+        secure=is_secure,
+    )
 
 
 def get_optional_user(

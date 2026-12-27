@@ -37,14 +37,27 @@ def _apply_posix_resource_limits(max_memory_mb: int, max_cpu_seconds: int) -> No
     except (ValueError, OSError):
         pass
 
+    try:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
+    except (ValueError, OSError):
+        pass
+
 
 def main() -> int:
     if len(sys.argv) != 3:
         sys.stderr.write("Usage: python -m app.analyzer.runner <apk_path> <output_json>\n")
         return 2
 
+    os.umask(0o077)
     apk_path = Path(sys.argv[1])
     output_path = Path(sys.argv[2])
+
+    if apk_path.is_symlink() or not apk_path.is_file():
+        sys.stderr.write("Invalid APK path.\n")
+        return 3
+    if output_path.is_symlink():
+        sys.stderr.write("Refusing symlink output path.\n")
+        return 3
 
     max_file_mb = int(os.environ.get("MAX_UPLOAD_SIZE_MB", "100"))
     max_mem_mb = int(os.environ.get("ANALYZER_MAX_MEMORY_MB", "450"))
