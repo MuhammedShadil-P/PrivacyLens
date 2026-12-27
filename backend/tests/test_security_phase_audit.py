@@ -31,6 +31,7 @@ def _make_client(test_db_session: Session, tmp_path: Path, **overrides) -> TestC
         queue_backend="db",
         cookie_secure=True,
         cors_origins="https://privacy-lens-pi.vercel.app",
+        enable_live_play_search=False,
     )
     params.update(overrides)
     test_settings = Settings(**params)

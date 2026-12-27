@@ -131,6 +131,10 @@ def create_app() -> FastAPI:
                 limit_rule = ("pdf", active_settings.rate_limit_pdf_per_min)
             elif method == "POST" and path.startswith("/api/v1/identity/"):
                 limit_rule = ("identity", active_settings.rate_limit_identity_per_min)
+            elif (method == "GET" and path == "/api/v1/apps" and request.query_params.get("q")) or (
+                method == "POST" and path == "/api/v1/apps/open"
+            ):
+                limit_rule = ("search", active_settings.rate_limit_search_per_min)
             if limit_rule is not None:
                 bucket, max_per_min = limit_rule
                 allowed, retry_after = rate_limiter.check(bucket, client_ip, max_per_min)

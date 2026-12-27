@@ -203,6 +203,7 @@ class AnalysisSummary(BaseModel):
     total_components: int = 0
     total_certificates: int = 0
     detected_sdks_count: int = 0
+    evidence_level: Optional[str] = None
     risk_score: Optional[float] = None
     risk_level: Optional[str] = None
 
@@ -254,6 +255,7 @@ class AnalysisDetailResponse(BaseModel):
     total_components: int = 0
     total_certificates: int = 0
     detected_sdks_count: int = 0
+    evidence_level: Optional[str] = None
     metadata_fields: list[MetadataEvidenceFieldSchema] = []
     application_flags: dict[str, Optional[bool]] = {}
     application_metadata: list[dict[str, str]] = []

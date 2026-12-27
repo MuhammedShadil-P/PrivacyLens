@@ -81,6 +81,7 @@ class AnalysisResult(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     intelligence_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     dex_summary_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     identity_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    evidence_level: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     analysis_job: Mapped["AnalysisJob"] = relationship(back_populates="result")
@@ -268,6 +269,8 @@ class VersionHistory(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     released_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     permissions_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     risk_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    permissions_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source_provider: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     application: Mapped["Application"] = relationship(back_populates="version_history")

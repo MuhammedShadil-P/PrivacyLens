@@ -46,6 +46,7 @@ def client(test_db_session: Session, tmp_path: Path) -> Generator[TestClient, No
         max_upload_size_mb=1,
         demo_mode_enabled=True,
         queue_backend="db",
+        enable_live_play_search=False,
     )
 
     def override_get_db() -> Generator[Session, None, None]:

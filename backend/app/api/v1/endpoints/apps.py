@@ -1,12 +1,15 @@
-"""Applications discovery and Google Play URL inspection endpoints."""
+"""Real app discovery (Google Play + F-Droid), open-report, and Play URL inspection endpoints."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings, get_settings
 from app.database.session import get_db
 from app.schemas.app import (
     ApplicationListResponse,
     ApplicationSummary,
+    OpenAppRequest,
+    OpenAppResponse,
     PlayUrlInspectRequest,
     PlayUrlInspectResponse,
 )
@@ -14,6 +17,7 @@ from app.services.app_service import (
     get_application_by_id,
     inspect_play_store_url,
     list_applications,
+    open_catalog_app_report,
 )
 
 router = APIRouter(prefix="/apps", tags=["applications"])
@@ -23,18 +27,36 @@ router = APIRouter(prefix="/apps", tags=["applications"])
 def get_apps(
     q: str | None = Query(default=None, max_length=120, description="Search by app name, package name, or developer."),
     category: str | None = Query(default=None, max_length=60),
-    include_demo: bool = Query(default=True),
+    source: str = Query(default="all", description="all, google_play, or fdroid"),
+    include_demo: bool = Query(default=False, description="Hide DEMO records by default."),
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> ApplicationListResponse:
     return list_applications(
         db=db,
         q=q,
         category=category,
+        source=source,
         include_demo=include_demo,
         limit=limit,
         offset=offset,
+        settings=settings,
+    )
+
+
+@router.post("/open", response_model=OpenAppResponse)
+def post_open_app_report(
+    payload: OpenAppRequest,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> OpenAppResponse:
+    return open_catalog_app_report(
+        db=db,
+        package_name=payload.package_name,
+        source=payload.source,
+        settings=settings,
     )
 
 

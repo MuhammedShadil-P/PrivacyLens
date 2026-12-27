@@ -11,6 +11,7 @@ import type {
   HealthResponse,
   IdentityComparisonPayload,
   IdentityReferenceItem,
+  OpenAppResponse,
   PermissionCatalogResponse,
   PlayUrlInspectResponse,
   SDKCatalogItem,
@@ -29,9 +30,18 @@ export async function fetchHealth(): Promise<HealthResponse> {
 export async function fetchApps(params?: {
   q?: string;
   category?: string;
+  source?: string;
   include_demo?: boolean;
 }): Promise<ApplicationListResponse> {
   const { data } = await apiClient.get<ApplicationListResponse>('/apps', { params });
+  return data;
+}
+
+export async function openCatalogApp(payload: {
+  package_name: string;
+  source?: 'google_play' | 'fdroid' | 'auto';
+}): Promise<OpenAppResponse> {
+  const { data } = await apiClient.post<OpenAppResponse>('/apps/open', payload);
   return data;
 }
 

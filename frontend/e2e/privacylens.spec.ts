@@ -29,7 +29,7 @@ test('signup, sample APK analysis, report view, PDF download, and cleanup', asyn
   await page.getByRole('link', { name: /View Report/i }).click();
   await expect(page).toHaveURL(/\/reports\//);
   await expect(page.getByText(/What should I do\?/i)).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText(/REAL STATIC · (completed|partial)/i)).toBeVisible({
+  await expect(page.getByText(/APK analysis · (completed|partial)/i)).toBeVisible({
     timeout: 60_000,
   });
 

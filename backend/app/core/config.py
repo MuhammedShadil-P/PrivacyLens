@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     rate_limit_comparisons_per_min: int = Field(default=30, ge=1, le=300)
     rate_limit_pdf_per_min: int = Field(default=20, ge=1, le=300)
     rate_limit_identity_per_min: int = Field(default=30, ge=1, le=300)
+    rate_limit_search_per_min: int = Field(default=20, ge=1, le=300)
+    enable_live_play_search: bool = True
+    play_scraper_timeout_seconds: float = Field(default=8.0, ge=1.0, le=30.0)
+    catalog_cache_ttl_days: int = Field(default=7, ge=1, le=90)
 
     database_url: str = Field(
         default="postgresql+psycopg://privacylens:change-me-local-dev-only@localhost:5432/privacylens"

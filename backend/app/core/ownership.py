@@ -29,6 +29,7 @@ from sqlalchemy import select
 
 GUEST_COOKIE_NAME = "plens_guest"
 GUEST_COOKIE_TTL_DAYS = 30
+PUBLIC_CATALOG_OWNER_KEY = "catalog:public"
 
 
 def _hash_guest_token(raw_token: str) -> str:
@@ -80,7 +81,7 @@ def get_or_create_owner_key(
 
 def can_read_record(record_owner_key: Optional[str], caller_key: Optional[str], is_demo: bool) -> bool:
     """Return True if caller may read the record."""
-    if is_demo:
+    if is_demo or record_owner_key == PUBLIC_CATALOG_OWNER_KEY:
         return True
     if not record_owner_key or not caller_key:
         return False
@@ -89,7 +90,7 @@ def can_read_record(record_owner_key: Optional[str], caller_key: Optional[str], 
 
 def can_write_record(record_owner_key: Optional[str], caller_key: Optional[str], is_demo: bool) -> bool:
     """Return True if caller may start, retry, or delete the record."""
-    if is_demo:
+    if is_demo or record_owner_key == PUBLIC_CATALOG_OWNER_KEY:
         return False
     if not record_owner_key or not caller_key:
         return False

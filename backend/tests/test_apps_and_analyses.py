@@ -3,28 +3,32 @@
 from fastapi.testclient import TestClient
 
 
-def test_list_apps_returns_demo_records(client: TestClient) -> None:
-    response = client.get("/api/v1/apps")
+def test_list_apps_hides_demo_by_default_and_supports_include_demo(client: TestClient) -> None:
+    default_resp = client.get("/api/v1/apps")
+    assert default_resp.status_code == 200
+    assert default_resp.json()["total"] == 0
+    assert default_resp.json()["include_demo"] is False
+
+    response = client.get("/api/v1/apps", params={"include_demo": "true"})
     assert response.status_code == 200
     body = response.json()
     assert body["total"] == 7
     assert all(item["is_demo"] is True for item in body["items"])
-    assert "DEMO" in body["demo_notice"]
 
 
 def test_search_apps_by_name_and_package(client: TestClient) -> None:
-    response = client.get("/api/v1/apps", params={"q": "weatherflow"})
+    response = client.get("/api/v1/apps", params={"q": "weatherflow", "include_demo": "true"})
     assert response.status_code == 200
     body = response.json()
     assert body["total"] == 1
     assert body["items"][0]["package_name"] == "com.demo.weatherflow"
 
-    by_category = client.get("/api/v1/apps", params={"category": "Productivity"})
+    by_category = client.get("/api/v1/apps", params={"category": "Productivity", "include_demo": "true"})
     assert by_category.status_code == 200
     assert by_category.json()["total"] == 1
 
     # Wildcard characters must be treated literally (not match all records)
-    wildcard = client.get("/api/v1/apps", params={"q": "%"})
+    wildcard = client.get("/api/v1/apps", params={"q": "%", "include_demo": "true"})
     assert wildcard.status_code == 200
     assert wildcard.json()["total"] == 0
 

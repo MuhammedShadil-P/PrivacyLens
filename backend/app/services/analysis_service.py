@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.analyzer import ANALYZER_ENGINE_VERSION
 from app.core.config import Settings, get_settings
-from app.core.ownership import can_read_record, can_write_record
+from app.core.ownership import PUBLIC_CATALOG_OWNER_KEY, can_read_record, can_write_record
 from app.models import APKFile, AnalysisJob, AnalysisResult, Application, Comparison
 from app.services.queue_dispatcher import dispatch_analysis_job
 from app.schemas.analysis import (
@@ -311,6 +311,11 @@ def list_analyses(
                 total_components=result.total_components if result else 0,
                 total_certificates=result.total_certificates if result else 0,
                 detected_sdks_count=result.detected_sdks_count if result else 0,
+                evidence_level=(
+                    result.evidence_level
+                    if result and result.evidence_level
+                    else ("demo" if job.is_demo else "apk_analysis")
+                ),
                 risk_score=risk.score if risk else None,
                 risk_level=risk.risk_level if risk else None,
             )
@@ -491,6 +496,11 @@ def get_analysis_detail(
         total_components=result.total_components if result else 0,
         total_certificates=result.total_certificates if result else 0,
         detected_sdks_count=result.detected_sdks_count if result else 0,
+        evidence_level=(
+            result.evidence_level
+            if result and result.evidence_level
+            else ("demo" if job.is_demo else "apk_analysis")
+        ),
         metadata_fields=metadata_fields,
         application_flags=app_flags,
         application_metadata=app_metadata,

@@ -14,7 +14,7 @@ from app.models.analysis import (
     SDKDetection,
     VersionHistory,
 )
-from app.models.application import APKFile, Application, Watchlist
+from app.models.application import APKFile, Application, SearchCache, Watchlist
 from app.models.user import PasswordResetToken, Session, User, UserPreference
 
 __all__ = [
@@ -24,6 +24,7 @@ __all__ = [
     "UserPreference",
     "Application",
     "APKFile",
+    "SearchCache",
     "Watchlist",
     "AnalysisJob",
     "AnalysisResult",

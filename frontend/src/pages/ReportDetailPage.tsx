@@ -117,8 +117,19 @@ export function ReportDetailPage() {
 
   const report = query.data;
   const tone = riskBadgeTone(report.risk_assessment?.risk_level);
-  const isReal = !report.is_demo;
+  const evidenceLevel = report.evidence_level ?? (report.is_demo ? 'demo' : 'apk_analysis');
+  const isCatalogDisclosure =
+    evidenceLevel === 'play_store_disclosure' || evidenceLevel === 'fdroid_metadata';
+  const isReal = !report.is_demo && !isCatalogDisclosure;
   const isRunning = report.status === 'queued' || report.status === 'processing';
+  const evidenceBadgeLabel =
+    evidenceLevel === 'play_store_disclosure'
+      ? 'Play Store disclosure'
+      : evidenceLevel === 'fdroid_metadata'
+        ? 'F-Droid metadata'
+        : evidenceLevel === 'demo'
+          ? 'DEMO REPORT'
+          : `APK analysis · ${report.status}`;
 
   const filteredComponents =
     compFilter === 'all'
@@ -227,7 +238,17 @@ export function ReportDetailPage() {
                 {report.is_demo ? (
                   <DemoBadge label="DEMO REPORT" />
                 ) : (
-                  <Badge variant={report.status === 'failed' ? 'danger' : 'success'}>
+                  <Badge
+                    variant={
+                      report.status === 'failed'
+                        ? 'danger'
+                        : isCatalogDisclosure
+                          ? evidenceLevel === 'fdroid_metadata'
+                            ? 'success'
+                            : 'accent'
+                          : 'success'
+                    }
+                  >
                     {report.status === 'completed' ? (
                       <CheckCircle2 className="h-3 w-3" />
                     ) : isRunning ? (
@@ -235,7 +256,7 @@ export function ReportDetailPage() {
                     ) : (
                       <AlertTriangle className="h-3 w-3" />
                     )}
-                    REAL STATIC · {report.status}
+                    {evidenceBadgeLabel}
                   </Badge>
                 )}
               </div>
@@ -638,7 +659,11 @@ export function ReportDetailPage() {
             <CardDescription>
               {report.is_demo
                 ? 'Illustrative manifest declarations (DEMO fixture).'
-                : 'Exact strings from AndroidManifest.xml enriched by the neutral permission catalog. Declared permissions do not prove runtime usage or malice.'}
+                : evidenceLevel === 'play_store_disclosure'
+                  ? 'Human-readable permission disclosures from Google Play. Original wording is preserved; unmapped items are marked explicitly.'
+                  : evidenceLevel === 'fdroid_metadata'
+                    ? 'Exact permission names declared in the official F-Droid repository metadata.'
+                    : 'Exact strings from AndroidManifest.xml enriched by the neutral permission catalog. Declared permissions do not prove runtime usage or malice.'}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -646,7 +671,9 @@ export function ReportDetailPage() {
               <p className="py-6 text-sm text-muted-foreground">
                 {isRunning
                   ? 'Waiting for isolated analyzer…'
-                  : 'No declared permissions found in this manifest.'}
+                  : isCatalogDisclosure
+                    ? 'Permissions are unavailable from this provider. This does NOT mean the app requires no permissions or is safe.'
+                    : 'No declared permissions found in this manifest.'}
               </p>
             ) : report.intelligence?.enriched_permissions &&
               report.intelligence.enriched_permissions.length > 0 ? (
@@ -675,6 +702,12 @@ export function ReportDetailPage() {
                     <div className="flex flex-wrap items-center gap-1.5">
                       {perm.occurrence_count > 1 && (
                         <Badge variant="outline">×{perm.occurrence_count} declared</Badge>
+                      )}
+                      {perm.extraction_status === 'unmapped_disclosure' && (
+                        <Badge variant="warning">Unmapped disclosure</Badge>
+                      )}
+                      {perm.extraction_status === 'mapped_disclosure' && (
+                        <Badge variant="accent">Mapped from Play</Badge>
                       )}
                       <Badge variant="outline">{perm.source_element ?? 'uses-permission'}</Badge>
                     </div>
@@ -759,6 +792,28 @@ export function ReportDetailPage() {
                     </div>
                   ))
                 )}
+              </CardContent>
+            </Card>
+          ) : isCatalogDisclosure ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Blocks className="h-4 w-4 text-muted-foreground" />
+                  SDKs, Trackers, DEX &amp; Certificates
+                </CardTitle>
+                <CardDescription>Unavailable without an APK binary.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 text-xs text-muted-foreground">
+                <p>
+                  This report is based on <strong>{evidenceBadgeLabel}</strong> only. PrivacyLens
+                  never claims SDKs, trackers, code references, or signing certificates without
+                  analyzing the actual <code>.apk</code> file.
+                </p>
+                <Link to="/upload">
+                  <Button size="sm" variant="outline">
+                    Upload APK for Full Static Analysis
+                  </Button>
+                </Link>
               </CardContent>
             </Card>
           ) : (

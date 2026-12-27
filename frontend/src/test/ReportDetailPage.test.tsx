@@ -153,7 +153,7 @@ describe('ReportDetailPage (real static report)', () => {
       </QueryClientProvider>
     );
 
-    expect(await screen.findByText(/REAL STATIC · completed/i)).toBeInTheDocument();
+    expect(await screen.findByText(/APK analysis · completed/i)).toBeInTheDocument();
     expect(screen.getByText('android.permission.INTERNET')).toBeInTheDocument();
     expect(screen.getByText(/×2 declared/i)).toBeInTheDocument();
     expect(screen.getByText(/MainActivity/i)).toBeInTheDocument();

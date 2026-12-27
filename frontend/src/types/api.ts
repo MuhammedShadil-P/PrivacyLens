@@ -28,17 +28,53 @@ export interface ApplicationSummary {
   description: string | null;
   play_store_url: string | null;
   icon_accent: string;
+  icon_url?: string | null;
   latest_version_name: string | null;
   latest_version_code: number | null;
+  source_provider?: string | null;
+  evidence_level?: string | null;
+  permissions_status?: string | null;
+  last_fetched_at?: string | null;
   is_demo: boolean;
   data_origin: string;
   created_at: string;
 }
 
+export interface AppSearchItem {
+  id: string | null;
+  package_name: string;
+  name: string;
+  developer_name: string;
+  category: string;
+  description: string | null;
+  play_store_url: string | null;
+  icon_accent: string;
+  icon_url?: string | null;
+  latest_version_name: string | null;
+  source_provider: string;
+  evidence_level: string;
+  permissions_status?: string | null;
+  is_demo: boolean;
+  is_cached: boolean;
+}
+
 export interface ApplicationListResponse {
-  items: ApplicationSummary[];
+  items: AppSearchItem[];
   total: number;
   demo_notice: string;
+  warning?: string | null;
+  source_filter?: string;
+  include_demo?: boolean;
+}
+
+export interface OpenAppResponse {
+  application: ApplicationSummary;
+  analysis_job_id: string;
+  evidence_level: string;
+  permissions_status: string;
+  permissions_count: number;
+  cache_status: string;
+  message: string;
 }
 
 export interface PlayUrlInspectResponse {
@@ -46,6 +82,8 @@ export interface PlayUrlInspectResponse {
   package_name: string | null;
   matched_application: ApplicationSummary | null;
   binary_available: boolean;
+  evidence_level?: string | null;
+  permissions_status?: string | null;
   explanation: string;
 }
 
@@ -454,6 +492,7 @@ export interface AnalysisSummary {
   total_components: number;
   total_certificates: number;
   detected_sdks_count: number;
+  evidence_level?: string | null;
   risk_score: number | null;
   risk_level: string | null;
 }
@@ -505,6 +544,7 @@ export interface AnalysisDetailResponse {
   total_components: number;
   total_certificates: number;
   detected_sdks_count: number;
+  evidence_level?: string | null;
   metadata_fields: MetadataEvidenceField[];
   application_flags: Record<string, boolean | null>;
   application_metadata: Array<{ name: string; value: string }>;

@@ -360,16 +360,19 @@ export function SettingsPage() {
               )}
 
               <div className="flex flex-wrap gap-2 border-t border-border/60 pt-4">
-                {apps.slice(0, 4).map((app) => (
-                  <Button
-                    key={app.id}
-                    size="sm"
-                    variant="outline"
-                    onClick={() => addWlMutation.mutate(app.id)}
-                  >
-                    + Watch {app.name}
-                  </Button>
-                ))}
+                {apps
+                  .filter((app): app is typeof app & { id: string } => Boolean(app.id))
+                  .slice(0, 4)
+                  .map((app) => (
+                    <Button
+                      key={app.id}
+                      size="sm"
+                      variant="outline"
+                      onClick={() => addWlMutation.mutate(app.id)}
+                    >
+                      + Watch {app.name}
+                    </Button>
+                  ))}
               </div>
             </>
           )}

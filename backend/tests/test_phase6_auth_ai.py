@@ -48,7 +48,7 @@ def test_auth_register_login_me_logout_flow(client: TestClient) -> None:
 
 
 def test_watchlist_auth_and_ownership_boundaries(client: TestClient) -> None:
-    apps = client.get("/api/v1/apps").json()["items"]
+    apps = client.get("/api/v1/apps", params={"include_demo": "true"}).json()["items"]
     app_id = apps[0]["id"]
 
     # Guest blocked from watchlists

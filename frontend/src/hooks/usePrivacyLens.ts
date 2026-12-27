@@ -18,13 +18,21 @@ export function useHealth() {
   });
 }
 
-export function useApps(params?: { q?: string; category?: string }) {
+export function useApps(params?: { q?: string; category?: string; source?: string; include_demo?: boolean }) {
   return useQuery({
-    queryKey: ['apps', params?.q ?? '', params?.category ?? 'All'],
+    queryKey: [
+      'apps',
+      params?.q ?? '',
+      params?.category ?? 'All',
+      params?.source ?? 'all',
+      Boolean(params?.include_demo),
+    ],
     queryFn: () =>
       fetchApps({
         q: params?.q || undefined,
         category: params?.category && params.category !== 'All' ? params.category : undefined,
+        source: params?.source && params.source !== 'all' ? params.source : undefined,
+        include_demo: Boolean(params?.include_demo),
       }),
   });
 }
