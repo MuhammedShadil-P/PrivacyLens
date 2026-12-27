@@ -22,8 +22,10 @@ from app.core.auth import (
     verify_password,
 )
 from app.core.config import Settings, get_settings
-from app.core.ownership import GUEST_COOKIE_NAME
+from app.core.ownership import GUEST_COOKIE_NAME, migrate_guest_records_to_user
+from app.core.rate_limit import rate_limiter
 from app.database.session import get_db
+from app.services.email_service import is_email_configured, send_password_reset_email
 from app.models import (
     APKFile,
     AnalysisJob,
@@ -96,9 +98,18 @@ def _revoke_all_sessions(db: DBSession, user_id: str, keep_token_hash: str | Non
         sess.revoked = True
 
 
+@router.get("/capabilities")
+def auth_capabilities(settings: Settings = Depends(get_settings)) -> dict:
+    """Report optional auth capabilities enabled on this deployment."""
+    return {
+        "password_reset_enabled": is_email_configured(settings),
+    }
+
+
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 def register(
     payload: RegisterRequest,
+    request: Request,
     response: Response,
     db: DBSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
@@ -122,19 +133,36 @@ def register(
     db.commit()
     db.refresh(user)
 
+    moved_count = migrate_guest_records_to_user(db, request, response, user, settings)
     raw_token, _ = create_user_session(db, user, settings)
     set_session_cookie(response, raw_token, settings)
-    return {"authenticated": True, "user": _user_dict(user)}
+    return {
+        "authenticated": True,
+        "user": _user_dict(user),
+        "migrated_guest_records": moved_count,
+    }
 
 
 @router.post("/login")
 def login(
     payload: LoginRequest,
+    request: Request,
     response: Response,
     db: DBSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> dict:
     email = _normalize_email(payload.email)
+    if settings.environment != "test":
+        allowed, retry_after = rate_limiter.check(
+            "login_email", email, settings.rate_limit_login_per_email_per_min
+        )
+        if not allowed:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many login attempts for this email address. Please wait and try again.",
+                headers={"Retry-After": str(retry_after)},
+            )
+
     user = db.scalar(select(User).where(User.email == email))
     if not user or not verify_password(payload.password, user.hashed_password):
         raise HTTPException(
@@ -147,9 +175,14 @@ def login(
             detail="This account is currently disabled.",
         )
 
+    moved_count = migrate_guest_records_to_user(db, request, response, user, settings)
     raw_token, _ = create_user_session(db, user, settings)
     set_session_cookie(response, raw_token, settings)
-    return {"authenticated": True, "user": _user_dict(user)}
+    return {
+        "authenticated": True,
+        "user": _user_dict(user),
+        "migrated_guest_records": moved_count,
+    }
 
 
 @router.post("/logout")
@@ -220,15 +253,30 @@ def request_password_reset(
     db: DBSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> dict:
-    """Create a single-use hashed reset token without leaking whether the email exists.
+    """Create a single-use hashed reset token and send it via Resend when configured.
 
-    Note: outbound email delivery requires configuring an email provider (SMTP/Resend).
-    Raw reset tokens are NEVER returned in API responses or written to logs.
+    Never leaks whether an email exists. Raw tokens are NEVER returned in API responses or logs.
     """
+    if not is_email_configured(settings):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Password reset email delivery is not enabled on this deployment yet.",
+        )
+
     email = _normalize_email(payload.email)
+    if settings.environment != "test":
+        allowed, retry_after = rate_limiter.check(
+            "reset_email", email, settings.rate_limit_password_reset_per_min
+        )
+        if not allowed:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many reset requests for this email. Please wait before trying again.",
+                headers={"Retry-After": str(retry_after)},
+            )
+
     user = db.scalar(select(User).where(User.email == email, User.is_active.is_(True)))
     if user:
-        # Invalidate any older unused reset tokens for this user
         prior_tokens = db.scalars(
             select(PasswordResetToken).where(
                 PasswordResetToken.user_id == user.id,
@@ -248,15 +296,16 @@ def request_password_reset(
         )
         db.add(reset_row)
         db.commit()
-        logger.info("Password reset token issued (email delivery not configured on free tier).")
+        sent = send_password_reset_email(settings, user.email, raw_token)
+        if not sent:
+            logger.warning("Password reset email delivery failed for a valid account.")
 
     return {
         "requested": True,
-        "email_delivery_configured": False,
+        "email_delivery_configured": True,
         "message": (
-            "If an account exists for that email, a reset token was generated. "
-            "Outbound email delivery is not configured on this deployment yet — "
-            "an administrator must configure an SMTP/email provider to send reset links."
+            "If an account exists for that email, we sent a password reset link. "
+            "Check your inbox and spam folder."
         ),
     }
 

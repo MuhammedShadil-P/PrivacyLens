@@ -8,9 +8,16 @@ Core honesty rules:
 - Uses a deterministic grounded fallback engine when no AI provider key is configured.
 """
 
+import json
+import logging
 from typing import Any
+import urllib.error
+import urllib.request
 
+from app.core.config import Settings
 from app.schemas.analysis import AnalysisDetailResponse
+
+logger = logging.getLogger("privacylens.assistant")
 
 SUGGESTED_QUESTIONS = [
     "Which findings deserve attention?",
@@ -22,11 +29,139 @@ SUGGESTED_QUESTIONS = [
 ]
 
 
+def _build_report_context_for_ai(detail: AnalysisDetailResponse) -> dict[str, Any]:
+    """Serialize ONLY non-personal structured report findings for optional external AI Q&A."""
+    ra = detail.risk_assessment
+    return {
+        "app_label": detail.app_label or detail.original_filename or "Unknown",
+        "package_name": detail.package_name,
+        "version_name": detail.version_name,
+        "is_demo": detail.is_demo,
+        "status": detail.status,
+        "summary": detail.summary,
+        "risk_assessment": (
+            {
+                "score": ra.score,
+                "risk_level": ra.risk_level,
+                "confidence_score": ra.confidence_score,
+                "confidence_level": ra.confidence_level,
+                "evidence_coverage_pct": ra.evidence_coverage_pct,
+                "rationale": ra.rationale,
+                "missing_evidence": ra.missing_evidence[:8],
+            }
+            if ra
+            else None
+        ),
+        "declared_permissions": [
+            {
+                "name": p.permission_name,
+                "category": p.category,
+                "sensitivity_tier": p.sensitivity_tier,
+                "purpose_match_status": p.purpose_match_status,
+                "plain_explanation": p.plain_explanation,
+            }
+            for p in detail.permissions[:40]
+        ],
+        "sdks": [
+            {"name": s.sdk_name, "category": s.sdk_category, "confidence": s.confidence}
+            for s in detail.sdks[:20]
+        ],
+        "certificates": [
+            {"status": c.status, "subject": c.subject, "issuer": c.issuer}
+            for c in detail.certificates[:5]
+        ],
+        "identity_status": (detail.identity or {}).get("status"),
+        "dex_evidence_count": len(detail.code_evidence),
+        "limitations": detail.limitations[:8],
+    }
+
+
+def _call_external_ai(
+    detail: AnalysisDetailResponse,
+    question: str,
+    settings: Settings,
+) -> str | None:
+    """Call configured OpenAI-compatible provider sending ONLY structured report data."""
+    api_key = settings.ai_api_key.strip()
+    if not api_key:
+        return None
+
+    base_url = (settings.ai_api_base_url or "https://api.openai.com/v1").rstrip("/")
+    model = (settings.ai_model or "gpt-4o-mini").strip()
+    context_json = json.dumps(_build_report_context_for_ai(detail), ensure_ascii=True)
+
+    system_prompt = (
+        "You are Ask PrivacyLens, a careful Android privacy analyst. Answer strictly using ONLY "
+        "the JSON report data provided. Never invent permissions, certificates, SDKs, or code "
+        "evidence. Clearly distinguish facts from interpretations, acknowledge missing evidence, "
+        "and never claim an app is malicious solely from declared permissions. Keep answers clear "
+        "and concise for everyday users."
+    )
+    payload = json.dumps(
+        {
+            "model": model,
+            "temperature": 0.2,
+            "max_tokens": 450,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {
+                    "role": "user",
+                    "content": f"Report data (JSON):\n{context_json}\n\nQuestion: {question.strip()}",
+                },
+            ],
+        }
+    ).encode("utf-8")
+
+    req = urllib.request.Request(
+        f"{base_url}/chat/completions",
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        choices = body.get("choices") or []
+        if not choices:
+            return None
+        content = (choices[0].get("message") or {}).get("content", "").strip()
+        return content or None
+    except (urllib.error.URLError, json.JSONDecodeError, KeyError, OSError) as exc:
+        logger.warning("External AI request failed; using local fallback (%s)", type(exc).__name__)
+        return None
+
+
 def answer_grounded_question(
     detail: AnalysisDetailResponse,
     question: str,
+    settings: Settings | None = None,
 ) -> dict[str, Any]:
-    """Answer a user question strictly grounded in the retrieved structured analysis."""
+    """Answer a user question using real AI when configured, falling back to local engine."""
+    if settings and settings.ai_api_key.strip():
+        ai_answer = _call_external_ai(detail, question, settings)
+        if ai_answer:
+            app_name = detail.app_label or detail.original_filename or detail.package_name or "This app"
+            return {
+                "analysis_id": detail.id,
+                "app_label": app_name,
+                "is_demo": detail.is_demo,
+                "mode": "ai_live",
+                "mode_label": f"AI answer ({settings.ai_model or 'gpt-4o-mini'}) grounded in report data only",
+                "question": question.strip(),
+                "answer": ai_answer,
+                "citations": [
+                    f"Analysis ID: {detail.id} ({detail.engine_version})",
+                    "Sent structured report findings only (no personal account data or raw APK).",
+                ],
+                "uncertainty_note": (
+                    "AI answers are constrained to the stored static report findings. Verify "
+                    "critical privacy decisions directly against the extracted manifest evidence."
+                ),
+                "suggested_questions": SUGGESTED_QUESTIONS,
+            }
     q = question.strip().lower()
     app_name = detail.app_label or detail.original_filename or detail.package_name or "This app"
     ra = detail.risk_assessment

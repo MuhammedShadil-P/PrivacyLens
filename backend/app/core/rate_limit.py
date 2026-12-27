@@ -1,7 +1,13 @@
-"""Lightweight in-memory sliding-window rate limiter with real client IP extraction.
+"""Lightweight in-memory sliding-window rate limiter with spoof-resistant client IP extraction.
 
-Note: Protects single-instance deployments against burst abuse without extra infrastructure.
-For multi-replica horizontal scaling, back rate limits with Redis.
+Security notes:
+- In local/direct dev (`trust_proxy=False` and no `trusted_proxy_header`), arbitrary
+  client-supplied headers (`X-Real-IP`, `X-Forwarded-For`, etc.) are IGNORED to prevent
+  rate-limit bypass via header spoofing.
+- Behind a trusted reverse proxy (e.g. Render/Vercel), either configure `TRUSTED_PROXY_HEADER`
+  to the exact header your proxy overwrites, or rely on the rightmost valid IP in
+  `X-Forwarded-For` (appended by the edge proxy, never controlled by client prepending).
+- For multi-replica horizontal scaling, back rate limits with Redis.
 """
 
 from collections import deque
@@ -20,26 +26,42 @@ def _is_valid_ip(value: str) -> bool:
         return False
 
 
-def extract_client_ip(request: Request) -> str:
-    """Resolve the real client IP safely behind Vercel/Render reverse proxies."""
-    for header in ("cf-connecting-ip", "true-client-ip", "x-real-ip"):
-        raw = request.headers.get(header, "").strip()
-        if raw and _is_valid_ip(raw):
-            return raw
+def _rightmost_valid_ip(header_value: str) -> str | None:
+    parts = [part.strip() for part in header_value.split(",") if part.strip()]
+    for candidate in reversed(parts):
+        if _is_valid_ip(candidate):
+            return candidate
+    return None
 
-    xff = request.headers.get("x-forwarded-for", "")
-    if xff:
-        # Take the leftmost valid client IP set by the ingress proxy chain
-        for part in xff.split(","):
-            candidate = part.strip()
-            if candidate and _is_valid_ip(candidate):
-                return candidate
+
+def extract_client_ip(
+    request: Request,
+    trusted_proxy_header: str = "",
+    trust_proxy: bool = False,
+) -> str:
+    """Resolve client IP trusting ONLY the configured proxy header (never arbitrary headers)."""
+    header_name = trusted_proxy_header.strip().lower()
+    if header_name and header_name != "none":
+        raw = request.headers.get(header_name, "").strip()
+        if raw:
+            if header_name == "x-forwarded-for":
+                picked = _rightmost_valid_ip(raw)
+                if picked:
+                    return picked
+            elif _is_valid_ip(raw):
+                return raw
+    elif trust_proxy and header_name != "none":
+        xff = request.headers.get("x-forwarded-for", "")
+        if xff:
+            picked = _rightmost_valid_ip(xff)
+            if picked:
+                return picked
 
     return request.client.host if request.client else "unknown"
 
 
 class SlidingWindowRateLimiter:
-    """Thread-safe per-(bucket, client_ip) sliding-window limiter."""
+    """Thread-safe per-(bucket, client_key) sliding-window limiter."""
 
     def __init__(self, window_seconds: int = 60) -> None:
         self.window_seconds = window_seconds

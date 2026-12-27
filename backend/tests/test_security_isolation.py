@@ -246,20 +246,29 @@ def test_identity_reference_isolation(test_db_session: Session, tmp_path: Path) 
 
 
 def test_extract_client_ip_prefers_proxy_headers() -> None:
-    req1 = SimpleNamespace(
-        headers={"cf-connecting-ip": "203.0.113.10", "x-forwarded-for": "198.51.100.1, 10.0.0.1"},
+    # Without trust_proxy / trusted_proxy_header, spoofed headers are IGNORED
+    req_spoof = SimpleNamespace(
+        headers={"x-real-ip": "203.0.113.99", "x-forwarded-for": "198.51.100.1"},
         client=SimpleNamespace(host="10.0.0.2"),
     )
-    assert extract_client_ip(req1) == "203.0.113.10"
+    assert extract_client_ip(req_spoof) == "10.0.0.2"
 
-    req2 = SimpleNamespace(
-        headers={"x-forwarded-for": "not-an-ip, 198.51.100.7, 10.0.0.1"},
+    # Explicit trusted_proxy_header trusts ONLY that header
+    req_cf = SimpleNamespace(
+        headers={"cf-connecting-ip": "203.0.113.10", "x-real-ip": "198.51.100.1"},
         client=SimpleNamespace(host="10.0.0.2"),
     )
-    assert extract_client_ip(req2) == "198.51.100.7"
+    assert extract_client_ip(req_cf, trusted_proxy_header="cf-connecting-ip") == "203.0.113.10"
 
-    req3 = SimpleNamespace(headers={}, client=SimpleNamespace(host="192.0.2.5"))
-    assert extract_client_ip(req3) == "192.0.2.5"
+    # X-Forwarded-For uses RIGHTMOST valid IP (edge-appended, not client-prepended spoof)
+    req_xff = SimpleNamespace(
+        headers={"x-forwarded-for": "203.0.113.55, not-an-ip, 198.51.100.7"},
+        client=SimpleNamespace(host="10.0.0.2"),
+    )
+    assert extract_client_ip(req_xff, trust_proxy=True) == "198.51.100.7"
+
+    req_direct = SimpleNamespace(headers={}, client=SimpleNamespace(host="192.0.2.5"))
+    assert extract_client_ip(req_direct) == "192.0.2.5"
 
 
 def test_rate_limits_enforced_on_new_endpoints(test_db_session: Session, tmp_path: Path) -> None:
@@ -268,6 +277,7 @@ def test_rate_limits_enforced_on_new_endpoints(test_db_session: Session, tmp_pat
         test_db_session,
         tmp_path,
         environment="production",
+        trusted_proxy_header="x-real-ip",
         rate_limit_comparisons_per_min=1,
         rate_limit_pdf_per_min=1,
         rate_limit_identity_per_min=1,

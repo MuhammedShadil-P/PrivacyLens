@@ -33,10 +33,16 @@ class Settings(BaseSettings):
     session_ttl_days: int = Field(default=7, ge=1, le=90)
     password_reset_ttl_minutes: int = Field(default=30, ge=5, le=120)
     ai_api_key: str = ""  # Optional server-side AI provider key; never exposed to browser
-    ai_model: str = ""
+    ai_api_base_url: str = "https://api.openai.com/v1"
+    ai_model: str = "gpt-4o-mini"
+    resend_api_key: str = ""  # Optional Resend API key for password reset emails
+    email_from: str = ""  # Verified sender address, e.g. PrivacyLens <no-reply@yourdomain.com>
+    app_public_url: str = "https://privacy-lens-pi.vercel.app"
+    trusted_proxy_header: str = ""  # Empty = ignore spoofed headers in dev, rightmost XFF in prod
     error_webhook_url: str = ""  # Optional server-side webhook for error monitoring alerts
     rate_limit_uploads_per_min: int = Field(default=15, ge=1, le=300)
     rate_limit_auth_per_min: int = Field(default=20, ge=1, le=300)
+    rate_limit_login_per_email_per_min: int = Field(default=10, ge=1, le=120)
     rate_limit_password_reset_per_min: int = Field(default=5, ge=1, le=60)
     rate_limit_assistant_per_min: int = Field(default=30, ge=1, le=300)
     rate_limit_analyses_per_min: int = Field(default=20, ge=1, le=300)

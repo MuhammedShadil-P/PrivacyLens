@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DBSession
 
 from app.core.auth import require_user
+from app.core.config import Settings, get_settings
 from app.core.ownership import get_owner_key
 from app.database.session import get_db
 from app.intelligence.assistant import SUGGESTED_QUESTIONS, answer_grounded_question
@@ -108,8 +109,9 @@ def ask_privacylens(
     payload: AssistantAskRequest,
     db: DBSession = Depends(get_db),
     owner_key: str | None = Depends(get_owner_key),
+    settings: Settings = Depends(get_settings),
 ) -> dict:
     detail = get_analysis_detail(db=db, analysis_id=payload.analysis_id, owner_key=owner_key)
     if not detail:
         raise HTTPException(status_code=404, detail="Analysis record not found.")
-    return answer_grounded_question(detail=detail, question=payload.question)
+    return answer_grounded_question(detail=detail, question=payload.question, settings=settings)

@@ -78,6 +78,11 @@ export async function deleteUpload(uploadId: string): Promise<void> {
   await apiClient.delete(`/uploads/${uploadId}`);
 }
 
+export async function uploadSampleApk(): Promise<APKUploadItem> {
+  const { data } = await apiClient.post<APKUploadItem>('/uploads/sample');
+  return data;
+}
+
 export async function deleteAnalysis(analysisId: string): Promise<void> {
   await apiClient.delete(`/analyses/${analysisId}`);
 }
@@ -226,6 +231,11 @@ export interface AuthSessionResponse {
 
 export async function fetchCurrentUser(): Promise<AuthSessionResponse> {
   const { data } = await apiClient.get('/auth/me');
+  return data;
+}
+
+export async function fetchAuthCapabilities(): Promise<{ password_reset_enabled: boolean }> {
+  const { data } = await apiClient.get('/auth/capabilities');
   return data;
 }
 

@@ -17,7 +17,15 @@ from sqlalchemy.orm import Session as DBSession
 
 from app.core.auth import get_optional_user
 from app.core.config import Settings, get_settings
-from app.models import User
+from app.models import (
+    APKFile,
+    AnalysisJob,
+    Comparison,
+    IdentityReference,
+    User,
+    UserPreference,
+)
+from sqlalchemy import select
 
 GUEST_COOKIE_NAME = "plens_guest"
 GUEST_COOKIE_TTL_DAYS = 30
@@ -95,3 +103,54 @@ def build_preference_key(owner_key: Optional[str]) -> str:
     digest = hashlib.sha256(owner_key.encode("utf-8")).hexdigest()[:40]
     prefix = "u" if owner_key.startswith("user:") else "g"
     return f"{prefix}_{digest}"
+
+
+def migrate_guest_records_to_user(
+    db: DBSession,
+    request: Request,
+    response: Response,
+    user: User,
+    settings: Settings,
+) -> int:
+    """Transfer any guest-owned uploads, analyses, comparisons, refs & prefs to a signed-in user.
+
+    Prevents visitors from losing reports created as a guest when they register or sign in.
+    """
+    raw_guest = request.cookies.get(GUEST_COOKIE_NAME)
+    if not raw_guest or len(raw_guest) < 16:
+        return 0
+
+    guest_key = f"guest:{_hash_guest_token(raw_guest)}"
+    user_key = f"user:{user.id}"
+    moved = 0
+
+    for model in (APKFile, AnalysisJob, Comparison, IdentityReference):
+        rows = db.scalars(select(model).where(model.owner_key == guest_key)).all()
+        for row in rows:
+            row.owner_key = user_key
+            moved += 1
+
+    guest_pref = db.scalar(select(UserPreference).where(UserPreference.owner_key == guest_key))
+    if guest_pref:
+        existing_user_pref = db.scalar(
+            select(UserPreference).where(UserPreference.owner_key == user_key)
+        )
+        if existing_user_pref:
+            db.delete(guest_pref)
+        else:
+            guest_pref.owner_key = user_key
+            guest_pref.user_id = user.id
+            guest_pref.preference_key = build_preference_key(user_key)
+            moved += 1
+
+    if moved:
+        db.commit()
+
+    response.delete_cookie(
+        key=GUEST_COOKIE_NAME,
+        path="/",
+        samesite="lax",
+        httponly=True,
+        secure=settings.cookie_secure,
+    )
+    return moved

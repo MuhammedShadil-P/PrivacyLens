@@ -44,6 +44,16 @@
 - **APK subprocess & Docker hardening (`worker.py`, `runner.py`, `docker-compose.yml`):** Added `cwd=tmp_dir`, `close_fds=True`, `TMPDIR`/`TEMP`/`TMP` isolation, symlink/regular-file checks, 32 MiB output ceiling, `RLIMIT_NOFILE=64`, `umask(0o077)`, `no-new-privileges`, `cap_drop: ALL` on `backend`, and replaced stale `phase-6` compose default.
 - **Cloud APK Architecture Blueprint:** Added `docs/CLOUD_ARCHITECTURE.md` (zero paid infrastructure changes).
 
+### 6. Production Bug Fixes & High-Impact Upgrades
+- **Spoof-resistant rate limiting & per-email login limit:** Updated `backend/app/core/rate_limit.py` so arbitrary spoofed `X-Real-IP` / `X-Forwarded-For` headers are ignored unless `TRUSTED_PROXY_HEADER` is configured (or rightmost `X-Forwarded-For` hop in production). Added per-email rate limits on `POST /auth/login` and `POST /auth/password/reset-request`.
+- **Startup crash recovery (`backend/app/services/inline_runner.py`):** Resets stuck `processing` jobs to `queued` and re-enqueues all pending `queued` jobs automatically on server startup.
+- **Guest → User migration (`backend/app/core/ownership.py`):** Automatically transfers guest uploads, analyses, comparisons, custom identity refs, and preferences to the user on `POST /auth/register` and `POST /auth/login`.
+- **Password reset email (Resend) & capability gating:** Added `backend/app/services/email_service.py` and `GET /auth/capabilities`. Hides the Reset tab on `/login` automatically until `RESEND_API_KEY` and `EMAIL_FROM` are configured.
+- **Real AI in Ask PrivacyLens:** Calls configured OpenAI-compatible provider (`AI_API_KEY` / `AI_MODEL` / `AI_API_BASE_URL`) sending ONLY structured report data, with automatic fallback to the local grounded engine.
+- **"What should I do?" action checklist:** Added tailored plain-language guidance to `ReportDetailPage.tsx`.
+- **One-click "Try a sample APK":** Added `POST /api/v1/uploads/sample` generating a harmless synthetic APK run through the real upload → worker → auto-delete → report flow, plus UI button on `UploadPage.tsx`.
+- **Playwright E2E spec:** Added `frontend/playwright.config.ts` and `frontend/e2e/privacylens.spec.ts` (signup → sample APK → live report → PDF download → account cleanup).
+
 ## Honest Remaining Items / Manual Steps
 - **Vercel env var:** Confirm `VITE_API_BASE_URL` is set to `/api/v1` in Vercel Project Settings so requests go through the new `/api` proxy (same-origin cookies).
 - **Render Postgres 30-day expiry:** Free Render Postgres expires 30 days after creation; migrate to a persistent free Postgres provider (e.g., Neon/Supabase) or upgrade before expiry.

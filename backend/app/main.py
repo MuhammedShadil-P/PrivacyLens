@@ -15,7 +15,12 @@ from app.core.csrf import is_csrf_request_allowed
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.rate_limit import extract_client_ip, rate_limiter
-from app.services.inline_runner import ensure_inline_worker_started, stop_inline_worker
+from app.database.session import SessionLocal
+from app.services.inline_runner import (
+    ensure_inline_worker_started,
+    recover_unfinished_jobs_on_startup,
+    stop_inline_worker,
+)
 
 logger = logging.getLogger("privacylens.http")
 
@@ -26,6 +31,11 @@ async def lifespan(_app: FastAPI):
     settings.upload_path.mkdir(parents=True, exist_ok=True)
     if settings.queue_backend.lower() == "inline":
         ensure_inline_worker_started()
+        try:
+            with SessionLocal() as db:
+                recover_unfinished_jobs_on_startup(db, enqueue=True)
+        except Exception as exc:
+            logger.warning("Startup job recovery skipped: %s", type(exc).__name__)
     logger.info(
         "PrivacyLens backend starting (env=%s, queue=%s)",
         settings.environment,
@@ -94,11 +104,15 @@ def create_app() -> FastAPI:
 
         # Sliding-window rate limiting using real client IP across sensitive/expensive endpoints
         if active_settings.environment != "test":
-            client_ip = extract_client_ip(request)
+            client_ip = extract_client_ip(
+                request,
+                trusted_proxy_header=active_settings.trusted_proxy_header,
+                trust_proxy=(active_settings.environment == "production"),
+            )
             path = request.url.path
             method = request.method
             limit_rule: tuple[str, int] | None = None
-            if method == "POST" and path == "/api/v1/uploads":
+            if method == "POST" and path in ("/api/v1/uploads", "/api/v1/uploads/sample"):
                 limit_rule = ("uploads", active_settings.rate_limit_uploads_per_min)
             elif method == "POST" and path in (
                 "/api/v1/auth/password/reset-request",

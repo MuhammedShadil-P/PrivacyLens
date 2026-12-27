@@ -185,12 +185,32 @@ def test_password_reset_request_and_confirm(test_db_session: Session, tmp_path: 
         assert reg.status_code == 201
         user_id = reg.json()["user"]["id"]
 
-        # Generic response does not leak existence and never returns token
-        r_known = client.post("/api/v1/auth/password/reset-request", json={"email": "reset@example.com"})
-        r_unknown = client.post("/api/v1/auth/password/reset-request", json={"email": "missing@example.com"})
-        assert r_known.status_code == 200 and r_unknown.status_code == 200
-        assert r_known.json()["message"] == r_unknown.json()["message"]
-        assert "token" not in r_known.json()
+        # Without Resend configured, capabilities report false and reset-request returns 503
+        assert client.get("/api/v1/auth/capabilities").json()["password_reset_enabled"] is False
+        assert (
+            client.post("/api/v1/auth/password/reset-request", json={"email": "reset@example.com"}).status_code
+            == 503
+        )
+
+        # With Resend configured, generic response does not leak existence and never returns token
+        from unittest.mock import patch
+
+        with (
+            _make_client(
+                test_db_session,
+                tmp_path,
+                resend_api_key="re_test_key",
+                email_from="PrivacyLens <no-reply@example.com>",
+            ) as mail_client,
+            patch("app.api.v1.endpoints.auth.send_password_reset_email", return_value=True) as mock_send,
+        ):
+            assert mail_client.get("/api/v1/auth/capabilities").json()["password_reset_enabled"] is True
+            r_known = mail_client.post("/api/v1/auth/password/reset-request", json={"email": "reset@example.com"})
+            r_unknown = mail_client.post("/api/v1/auth/password/reset-request", json={"email": "missing@example.com"})
+            assert r_known.status_code == 200 and r_unknown.status_code == 200
+            assert r_known.json()["message"] == r_unknown.json()["message"]
+            assert "token" not in r_known.json()
+            assert mock_send.call_count == 1
 
         # Expired token is rejected
         expired_raw = secrets.token_urlsafe(24)

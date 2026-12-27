@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyRound, LogIn, UserPlus } from 'lucide-react';
 import {
   confirmPasswordReset,
+  fetchAuthCapabilities,
   loginUser,
   registerUser,
   requestPasswordReset,
@@ -18,12 +19,22 @@ import { Input } from '@/components/ui/Input';
 
 export function AuthPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<'login' | 'register' | 'reset'>('login');
+  const initialToken = searchParams.get('reset_token') ?? '';
+  const capabilitiesQuery = useQuery({
+    queryKey: ['auth-capabilities'],
+    queryFn: fetchAuthCapabilities,
+  });
+  const passwordResetEnabled = Boolean(capabilitiesQuery.data?.password_reset_enabled);
+
+  const [tab, setTab] = useState<'login' | 'register' | 'reset'>(
+    initialToken ? 'reset' : 'login'
+  );
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
-  const [resetToken, setResetToken] = useState('');
+  const [resetToken, setResetToken] = useState(initialToken);
   const [newPassword, setNewPassword] = useState('');
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
@@ -39,6 +50,10 @@ export function AuthPage() {
       queryClient.invalidateQueries({ queryKey: ['auth-me'] });
       queryClient.invalidateQueries({ queryKey: ['watchlists'] });
       queryClient.invalidateQueries({ queryKey: ['settings'] });
+      queryClient.invalidateQueries({ queryKey: ['uploads'] });
+      queryClient.invalidateQueries({ queryKey: ['analyses'] });
+      queryClient.invalidateQueries({ queryKey: ['comparisons'] });
+      queryClient.invalidateQueries({ queryKey: ['identity-references'] });
       navigate('/settings');
     },
     onError: (err) => setErrMsg(extractApiErrorMessage(err)),
@@ -74,6 +89,9 @@ export function AuthPage() {
     authMutation.mutate();
   };
 
+  const availableTabs: Array<'login' | 'register' | 'reset'> =
+    passwordResetEnabled || initialToken ? ['login', 'register', 'reset'] : ['login', 'register'];
+
   return (
     <div className="mx-auto max-w-md space-y-6">
       <PageHeader
@@ -85,13 +103,17 @@ export function AuthPage() {
               ? 'Create your account'
               : 'Reset your password'
         }
-        description="Accounts are optional — guest mode supports APK uploads, analysis, comparisons, PDF reports, and Ask PrivacyLens without registering."
+        description="Accounts are optional. Any reports you uploaded as a guest move to your account automatically when you sign in or register."
       />
 
       <Card>
         <CardHeader className="pb-4">
-          <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-surface-muted p-1">
-            {(['login', 'register', 'reset'] as const).map((key) => (
+          <div
+            className={`grid gap-1.5 rounded-xl bg-surface-muted p-1 ${
+              availableTabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
+            }`}
+          >
+            {availableTabs.map((key) => (
               <button
                 key={key}
                 type="button"
@@ -115,11 +137,11 @@ export function AuthPage() {
               ? 'Welcome back'
               : tab === 'register'
                 ? 'Register for Watchlists'
-                : 'Request a reset token'}
+                : 'Reset password via email'}
           </CardTitle>
           <CardDescription>
             {tab === 'reset'
-              ? 'Reset tokens are single-use and SHA-256 hashed. Outbound email delivery requires configuring an email provider.'
+              ? 'Enter your account email to receive a single-use password reset link.'
               : 'Sessions use secure HttpOnly cookies backed by scrypt password hashes in PostgreSQL.'}
           </CardDescription>
         </CardHeader>
@@ -192,8 +214,8 @@ export function AuthPage() {
                     ? 'Please wait…'
                     : 'Create Account'
                   : resetReqMutation.isPending
-                    ? 'Requesting…'
-                    : 'Request Reset Token'}
+                    ? 'Sending…'
+                    : 'Send Reset Link'}
             </Button>
           </form>
 

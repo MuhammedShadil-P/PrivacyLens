@@ -44,6 +44,16 @@ services:
           property: connectionString
       - key: AI_API_KEY
         sync: false  # Optional; leave blank to use grounded local fallback engine
+      - key: AI_MODEL
+        value: gpt-4o-mini
+      - key: RESEND_API_KEY
+        sync: false  # Optional; enables password reset emails when set with EMAIL_FROM
+      - key: EMAIL_FROM
+        sync: false  # Optional verified Resend sender address
+      - key: APP_PUBLIC_URL
+        value: https://privacy-lens-pi.vercel.app
+      - key: TRUSTED_PROXY_HEADER
+        value: x-forwarded-for
 
 databases:
   - name: privacylens-db

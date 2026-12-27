@@ -353,6 +353,76 @@ export function ReportDetailPage() {
         )}
       </Card>
 
+      {/* What should I do? Practical action checklist grounded in actual findings */}
+      <Card className="border-violet-500/20">
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ShieldCheck className="h-4 w-4 text-accent" />
+            What should I do?
+          </CardTitle>
+          <CardDescription>
+            Plain-language steps tailored to the findings extracted in this report.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ul className="space-y-2 text-sm text-muted-foreground">
+            {(() => {
+              const steps: string[] = [];
+              const unexpected = report.permissions.filter(
+                (p) => p.purpose_match_status === 'unexpected_for_category'
+              );
+              const sensitive = report.permissions.filter((p) => p.is_sensitive);
+              if (unexpected.length > 0) {
+                steps.push(
+                  `Double-check why this app declares ${unexpected
+                    .slice(0, 2)
+                    .map((p) => p.permission_name.split('.').pop())
+                    .join(', ')} — it is unusual for its category. Deny it in Android Settings unless you actively use a feature that needs it.`
+                );
+              }
+              if (sensitive.length > 0) {
+                steps.push(
+                  `Choose "Only while using the app" or "Ask every time" for sensitive permissions (${sensitive.length} declared) such as location, camera, microphone, or contacts.`
+                );
+              }
+              if (report.identity?.status === 'clone_indicator_review') {
+                steps.push(
+                  'Verify the publisher name and package identifier in an official app store before installing or signing in, because the identity check flagged differences against a reference.'
+                );
+              }
+              if (report.application_flags?.debuggable === true) {
+                steps.push(
+                  'This build appears to have the debuggable flag enabled. Avoid entering sensitive passwords unless you are testing your own development build.'
+                );
+              }
+              if (report.sdks.length > 0) {
+                steps.push(
+                  `Review the app's privacy policy and opt out of personalized ads/analytics in settings if offered (${report.sdks.length} SDK signature(s) matched).`
+                );
+              }
+              if (report.status === 'failed') {
+                steps.push(
+                  'Analysis could not finish. Check that the file is a complete, uncorrupted Android .apk and try uploading it again.'
+                );
+              }
+              if (steps.length === 0) {
+                steps.push(
+                  'No high-priority warnings stood out in the extracted static manifest. Keep Android and your apps updated, and re-check permissions after major app updates.'
+                );
+              }
+              return steps.map((step, idx) => (
+                <li key={idx} className="flex items-start gap-2.5">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-violet-700 dark:text-violet-300">
+                    {idx + 1}
+                  </span>
+                  <span>{step}</span>
+                </li>
+              ));
+            })()}
+          </ul>
+        </CardContent>
+      </Card>
+
       {/* Phase 3 Dual-Mode Summary + Risk Breakdown & Confidence */}
       {report.risk_assessment && (
         <div className="grid gap-6 lg:grid-cols-3">

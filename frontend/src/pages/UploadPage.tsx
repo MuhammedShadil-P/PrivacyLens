@@ -11,9 +11,10 @@ import {
   Play,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
-import { deleteUpload, retryAnalysis, uploadApkFile } from '@/services/privacylensApi';
+import { deleteUpload, retryAnalysis, uploadApkFile, uploadSampleApk } from '@/services/privacylensApi';
 import { extractApiErrorMessage } from '@/services/apiClient';
 import { useAnalysisStatus, usePlatformSettings, useUploads } from '@/hooks/usePrivacyLens';
 import type { APKUploadItem } from '@/types/api';
@@ -105,6 +106,19 @@ export function UploadPage() {
     },
   });
 
+  const sampleMutation = useMutation({
+    mutationFn: () => uploadSampleApk(),
+    onSuccess: (result) => {
+      setLastResult(result);
+      setUploadError(null);
+      setActionError(null);
+      setProgress(100);
+      queryClient.invalidateQueries({ queryKey: ['uploads'] });
+      queryClient.invalidateQueries({ queryKey: ['analyses'] });
+    },
+    onError: (err) => setActionError(extractApiErrorMessage(err)),
+  });
+
   const retryMutation = useMutation({
     mutationFn: (jobId: string) => retryAnalysis(jobId),
     onSuccess: () => {
@@ -165,6 +179,27 @@ export function UploadPage() {
           uploadMutation.mutate(file);
         }}
       />
+
+      <div className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-violet-500/25 bg-accent-soft/50 p-4 sm:flex-row sm:items-center">
+        <div>
+          <p className="text-sm font-semibold text-foreground">No APK handy right now?</p>
+          <p className="text-xs text-muted-foreground">
+            Run a harmless synthetic sample APK through the real upload, SHA-256, isolated analyzer,
+            auto-cleanup, and PDF report pipeline in one click.
+          </p>
+        </div>
+        <Button
+          size="sm"
+          onClick={() => {
+            setLastResult(null);
+            sampleMutation.mutate();
+          }}
+          disabled={sampleMutation.isPending || uploadMutation.isPending}
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          {sampleMutation.isPending ? 'Starting sample…' : 'Try a sample APK'}
+        </Button>
+      </div>
 
       {actionError && (
         <div
